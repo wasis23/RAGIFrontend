@@ -783,9 +783,14 @@ export default function StudentTagihanPage() {
                 const isDispensasi = b.status === 'dispensasi';
                 const isSelected = selectedBillIds.includes(b.id);
                 const canPay = b.can_pay ?? b.status !== 'pending_approval';
-                const h2hFee = Number(b.h2h_admin_fee ?? paymentChannels.find((channel) => channel.code === 'BSN')?.fee ?? 0);
+                const bsnChannelFee = paymentChannels.find((channel) => channel.code === 'BSN')?.fee;
+                const h2hFee = Number(bsnChannelFee !== undefined ? bsnChannelFee : (b.h2h_admin_fee ?? 0));
                 const h2hBaseAmount = Number(b.h2h_base_amount ?? b.sisa_bayar ?? 0);
-                const h2hTotal = Number(b.h2h_total_bridge ?? (h2hBaseAmount + h2hFee));
+                const h2hTotal = h2hBaseAmount + h2hFee;
+                const rawH2hCustId = String(b.h2h_custid || String(b.h2h_billing_id || '').slice(0, -20) || '').trim();
+                const h2hVaNumber = rawH2hCustId && /^\d+$/.test(rawH2hCustId)
+                  ? (rawH2hCustId.startsWith('731310') ? rawH2hCustId : `731310${rawH2hCustId}`)
+                  : rawH2hCustId;
 
                 const isSelfInvoice =
                   (String(b.nomor_tagihan || '').startsWith('INV-MHS-') ||
@@ -926,13 +931,30 @@ export default function StudentTagihanPage() {
                     )}
 
                     {b.h2h_billing_id && !isLunas && (
-                      <div className="bg-teal-50 border border-teal-200 rounded-xl p-3.5 text-xs space-y-1">
+                      <div className="bg-teal-50 border border-teal-200 rounded-xl p-3.5 text-xs space-y-2">
                         <p className="font-extrabold text-teal-900 flex items-center gap-1.5">
-                          <Landmark size={14} /> Bayar via BTN Syariah (H2H)
+                          <Landmark size={14} /> Bayar via Virtual Account BTN Syariah (H2H)
                         </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-teal-800 font-semibold">Nomor Virtual Account (VA):</span>
+                          <span className="font-mono text-sm font-extrabold tracking-wide text-teal-950 bg-white px-2.5 py-1 rounded-lg border border-teal-300 select-all">
+                            {h2hVaNumber || b.h2h_custid}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const valueToCopy = h2hVaNumber || String(b.h2h_custid || '');
+                              if (!valueToCopy) return;
+                              navigator.clipboard?.writeText(valueToCopy);
+                              toast.success(`Nomor VA ${valueToCopy} berhasil disalin.`);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-2xs font-bold transition-colors cursor-pointer"
+                          >
+                            <Copy size={12} /> Salin VA
+                          </button>
+                        </div>
                         <p className="text-teal-800">
-                          Masukkan <strong>CUSTID</strong> <span className="font-mono font-bold text-teal-950 bg-white px-1.5 py-0.5 rounded border border-teal-200">{b.h2h_custid || String(b.h2h_billing_id).slice(0, -10) || b.h2h_billing_id}</span> di
-                          ATM / m-banking BTN Syariah, lalu pilih tagihan <strong className="font-mono">{b.h2h_id_tagihan}</strong>.
+                          Salin dan bayar langsung menggunakan Nomor Virtual Account di atas melalui ATM / m-banking BTN Syariah.
                           {' '}Pokok tagihan <strong>{formatRupiah(h2hBaseAmount)}</strong>, biaya admin <strong>{formatRupiah(h2hFee)}</strong>, total pembayaran <strong>{formatRupiah(h2hTotal)}</strong>. Lunas otomatis setelah bank memproses.
                         </p>
                       </div>
