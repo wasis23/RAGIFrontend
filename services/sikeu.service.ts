@@ -741,6 +741,18 @@ export const sikeuService = {
     return data;
   },
 
+  getH2hLogs: async (params?: {
+    page?: number;
+    per_page?: number;
+    search?: string;
+    action?: string;
+    outcome?: string;
+    rc?: string;
+  }) => {
+    const { data } = await apiClient.get<ApiResponse<any>>('/v1/sikeu/h2h/logs', { params });
+    return data;
+  },
+
   // Validasi Pembayaran Publik Real-Time via QR Code
   validatePembayaranPublic: async (kodeTransaksi: string) => {
     const { data } = await apiClient.get<ApiResponse<any>>(`/v1/sikeu/pembayaran/validasi/${encodeURIComponent(kodeTransaksi)}`);

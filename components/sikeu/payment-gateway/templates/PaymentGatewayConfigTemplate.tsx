@@ -10,6 +10,7 @@ import { EnvironmentSection } from '../organisms/EnvironmentSection';
 import { CredentialSection } from '../organisms/CredentialSection';
 import { H2hConnectionSection } from '../organisms/H2hConnectionSection';
 import { H2hStatusSection, H2hStatusData } from '../organisms/H2hStatusSection';
+import { H2hLogsSection } from '../organisms/H2hLogsSection';
 import { RekeningManualSection } from '../organisms/RekeningManualSection';
 import { AutomationSection } from '../organisms/AutomationSection';
 import { AdminFeeSection } from '../organisms/AdminFeeSection';
@@ -96,11 +97,14 @@ export function PaymentGatewayConfigTemplate({
 
       {/* 3. Financial Summary (non-H2H) / Status Bridge (H2H) */}
       {isH2h ? (
-        <H2hStatusSection
-          status={h2hStatus ?? null}
-          loading={!!loadingH2hStatus}
-          onRefresh={onRefreshH2hStatus ?? (() => {})}
-        />
+        <div className="space-y-4">
+          <H2hStatusSection
+            status={h2hStatus ?? null}
+            loading={!!loadingH2hStatus}
+            onRefresh={onRefreshH2hStatus ?? (() => {})}
+          />
+          <H2hLogsSection />
+        </div>
       ) : (
         <FinancialSummary
           gatewayName={activeTab}
