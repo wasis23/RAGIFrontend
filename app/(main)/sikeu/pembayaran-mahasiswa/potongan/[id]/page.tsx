@@ -56,6 +56,8 @@ interface PotonganDetail {
   tipe_potongan: string;
   nilai_potongan: number;
   nomor_sk: string;
+  nomor_surat_arsip_id?: number | null;
+  nomor_surat_arsip?: string | null;
   keterangan?: string | null;
   status: string;
   diinput_oleh_nama: string;
@@ -332,6 +334,12 @@ export default function DetailPotonganMahasiswaPage() {
               <p className="font-mono font-extrabold text-sm sm:text-base text-amber-950">
                 {potongan.nomor_sk || '-'}
               </p>
+              {potongan.nomor_surat_arsip && (
+                <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                  <CheckCircle2 size={11} />
+                  <span>Terverifikasi Arsip: {potongan.nomor_surat_arsip}</span>
+                </div>
+              )}
             </div>
 
             {/* Nama Potongan */}

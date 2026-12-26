@@ -2,7 +2,11 @@
 
 import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useCampusBranding } from '@/hooks/useCampusBranding';
+import { useAuth } from '@/hooks/useAuth';
 import {
   ArrowLeft,
   Search,
@@ -30,7 +34,12 @@ import {
   Wallet,
   ArrowUpDown,
   Tag,
-  ShieldCheck
+  ShieldCheck,
+  Trash2,
+  Upload,
+  ExternalLink,
+  Paperclip,
+  ArrowLeftRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { sikeuService } from '@/services/sikeu.service';
@@ -39,6 +48,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Drawer } from '@/components/ui/Drawer';
@@ -114,6 +124,17 @@ interface PembayaranHistoryItem {
   jumlah_bayar: number;
   waktu_bayar?: string;
   channel_bayar: string;
+  is_loket?: boolean;
+  is_periode_ditutup?: boolean;
+  periode_ditutup_nama?: string | null;
+  bukti_bayar_path?: string | null;
+  bukti_bayar_url?: string | null;
+  bukti_uploaded_at?: string | null;
+  alasan_batal?: string | null;
+  dibatalkan_pada?: string | null;
+  auditor_status?: string | null;
+  auditor_catatan?: string | null;
+  auditor_confirmed_at?: string | null;
   status: string;
   catatan?: string;
 }
@@ -145,8 +166,38 @@ function angkaTerbilang(nilai: number): string {
   return (hasil.replace(/\s+/g, ' ').trim() || 'Nol') + ' Rupiah';
 }
 
+const voidLoketSchema = z.object({
+  alasan: z.string().trim().min(5, 'Alasan penghapusan wajib diisi (minimal 5 karakter).'),
+  auditor_catatan: z.string().trim().optional(),
+});
+
+type VoidLoketValues = z.infer<typeof voidLoketSchema>;
+
+const uploadBuktiSchema = z.object({
+  bukti_transfer: z
+    .custom<File>((val) => typeof File !== 'undefined' && val instanceof File, {
+      message: 'Berkas bukti transfer bank wajib dipilih.',
+    })
+    .refine((f) => f.size <= 5 * 1024 * 1024, 'Ukuran berkas maksimal 5 MB.')
+    .refine(
+      (f) => ['application/pdf', 'image/jpeg', 'image/png'].includes(f.type),
+      'Format berkas harus berupa PDF, JPG, JPEG, atau PNG.'
+    ),
+});
+
+type UploadBuktiValues = z.infer<typeof uploadBuktiSchema>;
+
+const auditorDecisionSchema = z.object({
+  auditor_catatan: z.string().trim().min(5, 'Catatan konfirmasi Auditor Keuangan minimal 5 karakter.'),
+});
+
+type AuditorDecisionValues = z.infer<typeof auditorDecisionSchema>;
+
 function BayarKasirContent() {
   const { namaKampus, logoUrl } = useCampusBranding();
+  const { hasPermission, isAdmin } = useAuth();
+  const canManageLoket = isAdmin || hasPermission('sikeu.pembayaran.create');
+  const canAuditorOverride = isAdmin || hasPermission('sikeu.pembayaran.auditor_override');
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -203,6 +254,7 @@ function BayarKasirContent() {
   const [channelBayar, setChannelBayar] = useState<'LOKET_TUNAI' | 'LOKET_TRANSFER'>('LOKET_TUNAI');
   const [jumlahBayar, setJumlahBayar] = useState('');
   const [catatan, setCatatan] = useState('');
+  const [buktiTransferFile, setBuktiTransferFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Receipt Modal State
@@ -242,6 +294,32 @@ function BayarKasirContent() {
   // Detail Modal for Single Transaction from History
   const [detailItem, setDetailItem] = useState<PembayaranHistoryItem | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
+
+  // Void / Delete Loket Transaction Modal
+  const [voidTarget, setVoidTarget] = useState<PembayaranHistoryItem | null>(null);
+  const [voidSubmitting, setVoidSubmitting] = useState(false);
+
+  const voidForm = useForm<VoidLoketValues>({
+    resolver: zodResolver(voidLoketSchema),
+    defaultValues: { alasan: '', auditor_catatan: '' },
+  });
+
+  // Upload / Replace Bank Receipt Modal
+  const [uploadTarget, setUploadTarget] = useState<PembayaranHistoryItem | null>(null);
+  const [uploadingBukti, setUploadingBukti] = useState(false);
+
+  const uploadForm = useForm<UploadBuktiValues>({
+    resolver: zodResolver(uploadBuktiSchema),
+  });
+
+  // Auditor Decision Modal
+  const [auditorTarget, setAuditorTarget] = useState<PembayaranHistoryItem | null>(null);
+  const [auditorSubmitting, setAuditorSubmitting] = useState(false);
+
+  const auditorForm = useForm<AuditorDecisionValues>({
+    resolver: zodResolver(auditorDecisionSchema),
+    defaultValues: { auditor_catatan: '' },
+  });
 
   // Sync tab change to URL without full refresh
   const handleTabChange = (tabId: 'kasir' | 'riwayat') => {
@@ -382,6 +460,79 @@ function BayarKasirContent() {
     setSelectedBillIds([]);
     setJumlahBayar('');
     setCatatan('');
+    setBuktiTransferFile(null);
+  };
+
+  const isLoketPaymentRow = (row: PembayaranHistoryItem) =>
+    row.is_loket ?? (row.channel_bayar === 'LOKET_TUNAI' || row.channel_bayar === 'LOKET_TRANSFER');
+
+  const handleConfirmVoidLoket = async (values: VoidLoketValues) => {
+    if (!voidTarget) return;
+    const isClosed = Boolean(voidTarget.is_periode_ditutup);
+    if (isClosed && canAuditorOverride && (values.auditor_catatan?.trim().length ?? 0) < 5) {
+      voidForm.setError('auditor_catatan', {
+        message: 'Catatan konfirmasi Auditor Keuangan minimal 5 karakter.',
+      });
+      return;
+    }
+
+    setVoidSubmitting(true);
+    try {
+      if (isClosed && !canAuditorOverride) {
+        const res = await sikeuService.requestAuditorVoidLoket(voidTarget.id, {
+          alasan: values.alasan.trim(),
+        });
+        toast.success(res.message || 'Permintaan konfirmasi Auditor Keuangan berhasil dikirim.');
+      } else {
+        const res = await sikeuService.deletePembayaranLoket(voidTarget.id, {
+          alasan: values.alasan.trim(),
+          auditor_catatan: isClosed ? values.auditor_catatan?.trim() : undefined,
+        });
+        toast.success(res.message || 'Transaksi pembayaran loket berhasil dihapus/dibatalkan.');
+      }
+      setVoidTarget(null);
+      voidForm.reset();
+      fetchPaymentHistory();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal memproses penghapusan transaksi.');
+    } finally {
+      setVoidSubmitting(false);
+    }
+  };
+
+  const handleSubmitUploadBukti = async (values: UploadBuktiValues) => {
+    if (!uploadTarget) return;
+    setUploadingBukti(true);
+    try {
+      const res = await sikeuService.uploadBuktiLoket(uploadTarget.id, values.bukti_transfer);
+      toast.success(res.message || 'Bukti transfer bank berhasil diunggah.');
+      setUploadTarget(null);
+      uploadForm.reset();
+      fetchPaymentHistory();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengunggah bukti transfer bank.');
+    } finally {
+      setUploadingBukti(false);
+    }
+  };
+
+  const handleAuditorDecision = async (decision: 'approve' | 'reject', values: AuditorDecisionValues) => {
+    if (!auditorTarget) return;
+    setAuditorSubmitting(true);
+    try {
+      const res = await sikeuService.decideAuditorVoidLoket(auditorTarget.id, {
+        decision,
+        auditor_catatan: values.auditor_catatan.trim(),
+      });
+      toast.success(res.message || 'Keputusan Auditor Keuangan berhasil disimpan.');
+      setAuditorTarget(null);
+      auditorForm.reset();
+      fetchPaymentHistory();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal memproses keputusan Auditor Keuangan.');
+    } finally {
+      setAuditorSubmitting(false);
+    }
   };
 
   const handleToggleBill = (billId: number) => {
@@ -451,6 +602,7 @@ function BayarKasirContent() {
         jumlah_bayar: nominal,
         channel_bayar: channelBayar,
         catatan: catatan.trim() || undefined,
+        bukti_transfer: buktiTransferFile,
       });
 
       if (res.status === 'success') {
@@ -478,6 +630,7 @@ function BayarKasirContent() {
         setSelectedBillIds([]);
         setJumlahBayar('');
         setCatatan('');
+        setBuktiTransferFile(null);
 
         // Also invalidate history so tab 2 reflects new payment
         fetchPaymentHistory();
@@ -1004,59 +1157,111 @@ function BayarKasirContent() {
       {
         key: 'status',
         label: 'Status',
-        render: (row) => {
-          if (row.status === 'success') {
-            return (
+        render: (row) => (
+          <div className="space-y-1">
+            {row.status === 'success' ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
                 <CheckCircle2 size={11} />
                 Berhasil
               </span>
-            );
-          }
-          if (row.status === 'pending') {
-            return (
+            ) : row.status === 'pending' ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
                 <Clock size={11} />
                 Menunggu
               </span>
-            );
-          }
-          return (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
-              <XCircle size={11} />
-              {row.status || 'Dibatalkan'}
-            </span>
-          );
-        },
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
+                <XCircle size={11} />
+                {row.status === 'reversed' ? 'Dihapus / Dibatalkan' : (row.status || 'Dibatalkan')}
+              </span>
+            )}
+            {row.auditor_status === 'pending_auditor' && row.status !== 'reversed' && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 block w-fit">
+                <AlertTriangle size={10} />
+                Menunggu Auditor
+              </span>
+            )}
+            {row.bukti_bayar_url && (
+              <a
+                href={row.bukti_bayar_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:underline"
+              >
+                <Paperclip size={10} />
+                Lihat Bukti
+              </a>
+            )}
+          </div>
+        ),
       },
       {
         key: 'aksi',
         label: 'Aksi',
         align: 'right',
-        render: (row) => (
-          <div className="flex justify-end">
-            <DropdownMenu
-              items={[
-                {
-                  label: 'Cetak Kuitansi',
-                  icon: <Printer size={14} />,
-                  onClick: () => handlePrintReceipt(row),
-                },
-                {
-                  label: 'Lihat Rincian',
-                  icon: <Eye size={14} />,
-                  onClick: () => {
-                    setDetailItem(row);
-                    setShowDetailModal(true);
-                  },
-                },
-              ]}
-            />
-          </div>
-        ),
+        render: (row) => {
+          const isLoket = isLoketPaymentRow(row);
+          const menuItems: Array<{ label: string; icon: React.ReactNode; onClick: () => void; danger?: boolean }> = [
+            {
+              label: 'Cetak Kuitansi',
+              icon: <Printer size={14} />,
+              onClick: () => handlePrintReceipt(row),
+            },
+            {
+              label: 'Lihat Rincian',
+              icon: <Eye size={14} />,
+              onClick: () => {
+                setDetailItem(row);
+                setShowDetailModal(true);
+              },
+            },
+          ];
+
+          if (isLoket && row.status !== 'reversed' && canManageLoket) {
+            menuItems.push({
+              label: row.bukti_bayar_url ? 'Ganti Bukti Transfer Bank' : 'Upload Bukti Transfer Bank',
+              icon: <Upload size={14} />,
+              onClick: () => {
+                setUploadTarget(row);
+                uploadForm.reset();
+              },
+            });
+          }
+
+          if (row.auditor_status === 'pending_auditor' && row.status !== 'reversed' && canAuditorOverride) {
+            menuItems.push({
+              label: 'Konfirmasi Hapus (Auditor)',
+              icon: <ShieldCheck size={14} />,
+              onClick: () => {
+                setAuditorTarget(row);
+                auditorForm.reset({ auditor_catatan: '' });
+              },
+            });
+          }
+
+          if (isLoket && row.status === 'success' && (canManageLoket || canAuditorOverride)) {
+            menuItems.push({
+              label: row.is_periode_ditutup && !canAuditorOverride
+                ? 'Ajukan Hapus ke Auditor'
+                : 'Hapus / Koreksi Transaksi',
+              icon: <Trash2 size={14} />,
+              danger: true,
+              onClick: () => {
+                setVoidTarget(row);
+                voidForm.reset({ alasan: '', auditor_catatan: '' });
+              },
+            });
+          }
+
+          return (
+            <div className="flex justify-end">
+              <DropdownMenu items={menuItems} />
+            </div>
+          );
+        },
       },
     ],
-    []
+    [canManageLoket, canAuditorOverride]
   );
 
   return (
@@ -1077,9 +1282,17 @@ function BayarKasirContent() {
               Kembali ke Tagihan
             </Button>
 
-            {/* Jika di Tab Riwayat: Tampilkan Tombol Filter di KIRI Tombol Kasir */}
+            {/* Jika di Tab Riwayat: Tampilkan Tombol Koreksi Alokasi & Filter di KIRI Tombol Kasir */}
             {activeTab === 'riwayat' && (
               <>
+                <Button
+                  variant="outline"
+                  icon={<ArrowLeftRight size={15} />}
+                  onClick={() => router.push('/sikeu/koreksi-alokasi')}
+                  className="font-bold min-h-[38px] text-xs"
+                >
+                  Koreksi Alokasi
+                </Button>
                 <Button
                   variant="outline"
                   icon={<Filter size={16} />}
@@ -1536,6 +1749,41 @@ function BayarKasirContent() {
                 onChange={(e) => setCatatan(e.target.value)}
               />
 
+              <div className="space-y-1.5">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+                  <div className="flex-1">
+                    <Input
+                      label="Upload Bukti Transfer / Slip Setoran Bank (Opsional)"
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        if (f && f.size > 5 * 1024 * 1024) {
+                          toast.error('Ukuran berkas maksimal 5 MB.');
+                          e.target.value = '';
+                          return;
+                        }
+                        setBuktiTransferFile(f);
+                      }}
+                    />
+                  </div>
+                  {buktiTransferFile && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setBuktiTransferFile(null)}
+                      className="text-xs font-bold shrink-0 mb-1"
+                    >
+                      Hapus File
+                    </Button>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Format PDF, JPG, JPEG, atau PNG (maks. 5 MB). Jika belum tersedia saat input, bukti setoran teller dapat diunggah menyusul lewat menu Riwayat Transaksi.
+                </p>
+              </div>
+
               <div className="flex items-center justify-between pt-3 border-t border-slate-100">
                 <div className="text-xs">
                   <span className="text-slate-500">Total Dibayarkan: </span>
@@ -1851,6 +2099,34 @@ function BayarKasirContent() {
                   <p className="text-slate-700 italic">{detailItem.catatan}</p>
                 </div>
               )}
+              {detailItem.bukti_bayar_url && (
+                <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
+                  <span className="text-slate-500 text-2xs">Bukti Setoran / Transfer Bank:</span>
+                  <a
+                    href={detailItem.bukti_bayar_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline"
+                  >
+                    <ExternalLink size={12} />
+                    Buka Bukti
+                  </a>
+                </div>
+              )}
+              {(detailItem.alasan_batal || detailItem.auditor_catatan) && (
+                <div className="pt-2 border-t border-slate-200 space-y-1">
+                  {detailItem.alasan_batal && (
+                    <p className="text-2xs text-rose-700">
+                      <span className="font-bold">Alasan Hapus/Koreksi:</span> {detailItem.alasan_batal}
+                    </p>
+                  )}
+                  {detailItem.auditor_catatan && (
+                    <p className="text-2xs text-amber-800">
+                      <span className="font-bold">Catatan Auditor Keuangan ({detailItem.auditor_status}):</span> {detailItem.auditor_catatan}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
@@ -2055,6 +2331,248 @@ function BayarKasirContent() {
                   Lihat di Riwayat Transaksi
                 </Button>
               </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ========================================================= */}
+      {/* MODAL KONFIRMASI HAPUS / KOREKSI TRANSAKSI LOKET          */}
+      {/* ========================================================= */}
+      <Modal
+        isOpen={Boolean(voidTarget)}
+        onClose={() => {
+          setVoidTarget(null);
+          voidForm.reset();
+        }}
+        title={
+          voidTarget?.is_periode_ditutup && !canAuditorOverride
+            ? 'Ajukan Hapus Transaksi (Periode Tutup Buku)'
+            : 'Konfirmasi Hapus Transaksi Loket'
+        }
+        size="md"
+      >
+        {voidTarget && (
+          <form onSubmit={voidForm.handleSubmit(handleConfirmVoidLoket)} className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+              <div className="flex items-center gap-2 font-bold">
+                <AlertTriangle size={16} className="text-rose-600 shrink-0" />
+                <span>Periksa kembali sebelum membatalkan transaksi ini</span>
+              </div>
+              <p className="text-[11px] leading-relaxed">
+                Transaksi <strong className="font-mono">{voidTarget.kode_transaksi}</strong> atas nama{' '}
+                <strong>{voidTarget.nama_mahasiswa}</strong> sebesar{' '}
+                <strong className="font-mono">{formatRupiah(voidTarget.jumlah_bayar)}</strong> akan dibatalkan (status <em>reversed</em>). Saldo tagihan mahasiswa, alokasi rincian, saldo unit kas, dan jurnal pembalik akan otomatis disesuaikan.
+              </p>
+            </div>
+
+            {voidTarget.is_periode_ditutup && (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                <div className="flex items-center gap-2 font-bold">
+                  <ShieldCheck size={16} className="text-amber-700 shrink-0" />
+                  <span>Periode Buku Besar Sudah Tutup Buku</span>
+                </div>
+                <p className="text-[11px]">
+                  Periode akuntansi <strong>{voidTarget.periode_ditutup_nama || 'terkait'}</strong> sudah ditutup.{' '}
+                  {canAuditorOverride
+                    ? 'Sebagai Auditor Keuangan / Admin, Anda dapat mengonfirmasi dan menyetujui penghapusan dengan mencantumkan catatan audit.'
+                    : 'Anda tidak dapat menghapus langsung. Ajukan permintaan ini untuk dikonfirmasi oleh Auditor Keuangan.'}
+                </p>
+              </div>
+            )}
+
+            <Textarea
+              label="Alasan Penghapusan / Koreksi *"
+              placeholder="Contoh: Salah input nominal atau salah memilih mahasiswa di loket..."
+              rows={3}
+              {...voidForm.register('alasan')}
+              error={voidForm.formState.errors.alasan?.message}
+            />
+
+            {voidTarget.is_periode_ditutup && canAuditorOverride && (
+              <Textarea
+                label="Catatan Konfirmasi Auditor Keuangan *"
+                placeholder="Contoh: Disetujui berdasarkan rekonsiliasi mutasi rekening bank..."
+                rows={2}
+                {...voidForm.register('auditor_catatan')}
+                error={voidForm.formState.errors.auditor_catatan?.message}
+              />
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setVoidTarget(null);
+                  voidForm.reset();
+                }}
+                disabled={voidSubmitting}
+                className="text-xs font-bold"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                variant={voidTarget.is_periode_ditutup && !canAuditorOverride ? 'primary' : 'danger'}
+                size="sm"
+                disabled={voidSubmitting}
+                icon={voidSubmitting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                className="text-xs font-bold"
+              >
+                {voidSubmitting
+                  ? 'Memproses...'
+                  : voidTarget.is_periode_ditutup && !canAuditorOverride
+                    ? 'Ajukan ke Auditor Keuangan'
+                    : 'Ya, Hapus & Batalkan Transaksi'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* ========================================================= */}
+      {/* MODAL UPLOAD / GANTI BUKTI TRANSFER BANK                  */}
+      {/* ========================================================= */}
+      <Modal
+        isOpen={Boolean(uploadTarget)}
+        onClose={() => {
+          setUploadTarget(null);
+          uploadForm.reset();
+        }}
+        title="Upload Bukti Setoran / Transfer Bank"
+        size="md"
+      >
+        {uploadTarget && (
+          <form onSubmit={uploadForm.handleSubmit(handleSubmitUploadBukti)} className="space-y-4">
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+              <p>
+                <span className="text-slate-500">Kode Transaksi:</span>{' '}
+                <strong className="font-mono text-slate-900">{uploadTarget.kode_transaksi}</strong>
+              </p>
+              <p>
+                <span className="text-slate-500">Mahasiswa:</span>{' '}
+                <strong>{uploadTarget.nama_mahasiswa}</strong> ({formatRupiah(uploadTarget.jumlah_bayar)})
+              </p>
+              {uploadTarget.bukti_bayar_url && (
+                <a
+                  href={uploadTarget.bukti_bayar_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-blue-700 font-bold hover:underline mt-1"
+                >
+                  <ExternalLink size={12} /> Lihat bukti yang sudah terunggah saat ini
+                </a>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Input
+                label="Pilih Berkas Bukti Bank (PDF/JPG/JPEG/PNG, maks. 5 MB) *"
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    uploadForm.setValue('bukti_transfer', f, { shouldValidate: true });
+                  }
+                }}
+                error={uploadForm.formState.errors.bukti_transfer?.message}
+              />
+              <p className="text-[10px] text-slate-500">
+                Unggah foto/scan slip setoran teller bank sebagai dokumentasi. Berkas lama akan otomatis diganti.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setUploadTarget(null);
+                  uploadForm.reset();
+                }}
+                disabled={uploadingBukti}
+                className="text-xs font-bold"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={uploadingBukti}
+                icon={uploadingBukti ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                className="text-xs font-bold"
+              >
+                {uploadingBukti ? 'Mengunggah...' : 'Simpan Bukti Bank'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* ========================================================= */}
+      {/* MODAL KEPUTUSAN AUDITOR KEUANGAN                          */}
+      {/* ========================================================= */}
+      <Modal
+        isOpen={Boolean(auditorTarget)}
+        onClose={() => {
+          setAuditorTarget(null);
+          auditorForm.reset();
+        }}
+        title="Konfirmasi Auditor Keuangan (Tutup Buku)"
+        size="md"
+      >
+        {auditorTarget && (
+          <div className="space-y-4">
+            <div className="p-3.5 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-950 space-y-1">
+              <p>
+                <span className="text-amber-800">Kode Transaksi:</span>{' '}
+                <strong className="font-mono">{auditorTarget.kode_transaksi}</strong>
+              </p>
+              <p>
+                <span className="text-amber-800">Mahasiswa:</span>{' '}
+                <strong>{auditorTarget.nama_mahasiswa}</strong> ({formatRupiah(auditorTarget.jumlah_bayar)})
+              </p>
+              <p>
+                <span className="text-amber-800">Alasan Pengajuan Admin:</span>{' '}
+                <strong>{auditorTarget.alasan_batal || '-'}</strong>
+              </p>
+            </div>
+
+            <Textarea
+              label="Catatan Konfirmasi Auditor Keuangan *"
+              placeholder="Tuliskan hasil verifikasi audit sebelum menyetujui atau menolak penghapusan..."
+              rows={3}
+              {...auditorForm.register('auditor_catatan')}
+              error={auditorForm.formState.errors.auditor_catatan?.message}
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={auditorSubmitting}
+                onClick={auditorForm.handleSubmit((vals) => handleAuditorDecision('reject', vals))}
+                className="text-xs font-bold text-slate-700"
+              >
+                Tolak Permintaan
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={auditorSubmitting}
+                onClick={auditorForm.handleSubmit((vals) => handleAuditorDecision('approve', vals))}
+                icon={auditorSubmitting ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+                className="text-xs font-bold"
+              >
+                {auditorSubmitting ? 'Memproses...' : 'Setujui & Hapus Transaksi'}
+              </Button>
             </div>
           </div>
         )}

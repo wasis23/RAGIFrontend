@@ -44,6 +44,8 @@ interface PotonganItem {
   total_terpotong_tagihan: number;
   jumlah_tagihan_dipotong: number;
   nomor_sk?: string | null;
+  nomor_surat_arsip_id?: number | null;
+  nomor_surat_arsip?: string | null;
   keterangan?: string | null;
   status: string;
   diinput_oleh_nama?: string;
@@ -235,8 +237,13 @@ export default function PembayaranMahasiswaPotonganPage() {
             </span>
           </Link>
           {row.nomor_sk && (
-            <p className="text-[11px] text-slate-600">
-              SK: <span className="font-mono font-semibold text-slate-800">{row.nomor_sk}</span>
+            <p className="text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap">
+              <span>SK: <span className="font-mono font-semibold text-slate-800">{row.nomor_sk}</span></span>
+              {row.nomor_surat_arsip && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">
+                  <CheckCircle2 size={9} /> Arsip
+                </span>
+              )}
             </p>
           )}
           {row.keterangan && (

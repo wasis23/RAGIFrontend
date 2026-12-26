@@ -1169,8 +1169,50 @@ export const sikeuService = {
     potongan?: number;
     alasan_potongan?: string;
     catatan?: string;
+    bukti_transfer?: File | null;
   }) => {
+    if (payload.bukti_transfer) {
+      const formData = new FormData();
+      if (payload.tagihan_id) formData.append('tagihan_id', String(payload.tagihan_id));
+      if (payload.tagihan_ids?.length) {
+        payload.tagihan_ids.forEach((id) => formData.append('tagihan_ids[]', String(id)));
+      }
+      formData.append('jumlah_bayar', String(payload.jumlah_bayar));
+      formData.append('channel_bayar', payload.channel_bayar);
+      if (payload.potongan !== undefined) formData.append('potongan', String(payload.potongan));
+      if (payload.alasan_potongan) formData.append('alasan_potongan', payload.alasan_potongan);
+      if (payload.catatan) formData.append('catatan', payload.catatan);
+      formData.append('bukti_transfer', payload.bukti_transfer);
+      const { data } = await apiClient.post<ApiResponse<any>>('/v1/sikeu/pembayaran/kasir', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return data;
+    }
     const { data } = await apiClient.post<ApiResponse<any>>('/v1/sikeu/pembayaran/kasir', payload);
+    return data;
+  },
+
+  deletePembayaranLoket: async (id: number, payload: { alasan: string; auditor_catatan?: string }) => {
+    const { data } = await apiClient.delete<ApiResponse<any>>(`/v1/sikeu/pembayaran/loket/${id}`, { data: payload });
+    return data;
+  },
+
+  requestAuditorVoidLoket: async (id: number, payload: { alasan: string }) => {
+    const { data } = await apiClient.post<ApiResponse<any>>(`/v1/sikeu/pembayaran/loket/${id}/ajukan-hapus-auditor`, payload);
+    return data;
+  },
+
+  decideAuditorVoidLoket: async (id: number, payload: { decision: 'approve' | 'reject'; auditor_catatan: string }) => {
+    const { data } = await apiClient.post<ApiResponse<any>>(`/v1/sikeu/pembayaran/loket/${id}/keputusan-auditor`, payload);
+    return data;
+  },
+
+  uploadBuktiLoket: async (id: number, file: File) => {
+    const formData = new FormData();
+    formData.append('bukti_transfer', file);
+    const { data } = await apiClient.post<ApiResponse<any>>(`/v1/sikeu/pembayaran/loket/${id}/bukti-transfer`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
     return data;
   },
 
@@ -1536,6 +1578,8 @@ export const sikeuService = {
     tipe_referensi?: string;
     nama_potongan: string;
     nomor_sk?: string | null;
+    nomor_surat_arsip_id?: number | null;
+    nomor_surat_arsip?: string | null;
     keterangan?: string | null;
     status?: string;
     target_bills: Array<{

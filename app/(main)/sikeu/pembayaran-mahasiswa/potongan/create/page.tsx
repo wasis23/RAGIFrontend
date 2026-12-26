@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { sikeuService } from '@/services/sikeu.service';
+import { arsipService } from '@/services/arsip.service';
+import type { CheckSkResult } from '@/types/arsip.types';
 import { formatRupiah, formatDate } from '@/lib/utils';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -80,6 +82,38 @@ export default function CreatePembayaranMahasiswaPotonganPage() {
   const [nomorSk, setNomorSk] = useState('');
   const [keterangan, setKeterangan] = useState('');
   const [status, setStatus] = useState('aktif');
+
+  // Verifikasi Nomor Surat ke modul Arsip
+  const [checkingArsip, setCheckingArsip] = useState(false);
+  const [arsipResult, setArsipResult] = useState<CheckSkResult | null>(null);
+  const [arsipError, setArsipError] = useState<string | null>(null);
+
+  const handleVerifyArsip = async () => {
+    const nomor = nomorSk.trim();
+    if (!nomor) {
+      setArsipError('Masukkan nomor surat/SK terlebih dahulu untuk diverifikasi ke modul Arsip.');
+      setArsipResult(null);
+      return;
+    }
+
+    setCheckingArsip(true);
+    setArsipError(null);
+    setArsipResult(null);
+    try {
+      const res = await arsipService.checkNomorSk(nomor);
+      const data = res?.data ?? null;
+      setArsipResult(data);
+      if (data?.is_found) {
+        toast.success('Nomor surat terdaftar dan terverifikasi di modul Arsip.');
+      } else {
+        setArsipError('Nomor surat belum terdaftar di modul Arsip. Pastikan admin Arsip sudah menerbitkannya atau lanjutkan dengan SK manual.');
+      }
+    } catch (err: any) {
+      setArsipError(err?.response?.data?.message || 'Gagal memeriksa nomor surat ke modul Arsip.');
+    } finally {
+      setCheckingArsip(false);
+    }
+  };
 
   // Debounced search for student (SIAKAD & SPMB)
   useEffect(() => {
@@ -277,6 +311,8 @@ export default function CreatePembayaranMahasiswaPotonganPage() {
       tipe_referensi: isCalon ? 'calon_mahasiswa' : 'mahasiswa',
       nama_potongan: namaPotongan.trim(),
       nomor_sk: nomorSk.trim(),
+      nomor_surat_arsip_id: arsipResult?.is_found && arsipResult?.id ? arsipResult.id : null,
+      nomor_surat_arsip: arsipResult?.is_found ? arsipResult.nomor_surat : null,
       keterangan: keterangan.trim() || null,
       status,
       target_bills: selectedTargetBills,
@@ -641,18 +677,77 @@ export default function CreatePembayaranMahasiswaPotonganPage() {
                 />
               </div>
 
-              {/* Field 2: Nomor SK / Referensi Dokumen (Wajib) */}
-              <div>
-                <Input
-                  label="Nomor SK / Dokumen Persetujuan *"
-                  placeholder="Contoh: SK/REK/2026/045"
-                  value={nomorSk}
-                  onChange={(e) => setNomorSk(e.target.value)}
-                  required
-                />
+              {/* Field 2: Nomor SK / Referensi Dokumen (Wajib + Verifikasi Arsip) */}
+              <div className="md:col-span-2 lg:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Nomor SK / Dokumen Persetujuan *
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="flex-1">
+                    <Input
+                      placeholder="Contoh: SK/REK/2026/045"
+                      value={nomorSk}
+                      onChange={(e) => {
+                        setNomorSk(e.target.value);
+                        if (arsipResult || arsipError) {
+                          setArsipResult(null);
+                          setArsipError(null);
+                        }
+                      }}
+                      required
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleVerifyArsip}
+                    disabled={checkingArsip || !nomorSk.trim()}
+                    icon={checkingArsip ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
+                    className="font-bold text-xs shrink-0 min-h-[40px]"
+                  >
+                    {checkingArsip ? 'Memeriksa...' : 'Verifikasi Arsip'}
+                  </Button>
+                </div>
                 <span className="text-[10px] text-slate-500 mt-1 block">
-                  Wajib sebagai dasar persetujuan pemotongan.
+                  Wajib sebagai dasar persetujuan pemotongan. Klik Verifikasi Arsip untuk menautkan langsung dengan nomor surat resmi dari modul Arsip.
                 </span>
+
+                {arsipResult?.is_found && (
+                  <div className="mt-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs space-y-1.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                      <span className="font-bold text-emerald-900">Terverifikasi di Modul Arsip</span>
+                      <Badge variant="green" className="text-[10px] font-mono">
+                        {arsipResult.status || 'aktif'}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-emerald-900">
+                      <div>
+                        <span className="text-emerald-700">No. Surat:</span>{' '}
+                        <span className="font-mono font-bold">{arsipResult.nomor_surat}</span>
+                      </div>
+                      <div>
+                        <span className="text-emerald-700">Tanggal:</span>{' '}
+                        <span className="font-medium">{arsipResult.tanggal_surat || '-'}</span>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <span className="text-emerald-700">Perihal:</span>{' '}
+                        <span className="font-medium">{arsipResult.perihal || '-'}</span>
+                      </div>
+                      <div>
+                        <span className="text-emerald-700">Unit / Klasifikasi:</span>{' '}
+                        <span className="font-mono">{arsipResult.kode_unit || '-'} / {arsipResult.kode_klasifikasi || '-'}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {arsipError && (
+                  <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+                    <AlertCircle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                    <span>{arsipError}</span>
+                  </div>
+                )}
               </div>
 
               {/* Field 3: Status Potongan */}
