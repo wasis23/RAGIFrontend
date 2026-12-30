@@ -2,6 +2,7 @@
 
 import { formatRupiah, formatDate, formatDateTime, getApiErrorMessage } from '@/lib/utils';
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useCampusBranding } from '@/hooks/useCampusBranding';
 import Link from 'next/link';
 import { Controller, useForm } from 'react-hook-form';
@@ -98,10 +99,13 @@ function angkaTerbilang(nilai: number): string {
 }
 
 export default function StudentTagihanPage() {
+  const router = useRouter();
   const { namaKampus, logoUrl } = useCampusBranding();
   const { user } = useAuthStore();
 
-  const [activeTab, setActiveTab] = useState<'bills' | 'komponen' | 'history'>('bills');
+  const [activeTab, setActiveTab] = useState<'bills' | 'komponen' | 'history'>('komponen');
+  const [komponenStatusFilter, setKomponenStatusFilter] = useState<'unpaid' | 'partial' | 'billed' | 'paid' | 'all'>('unpaid');
+  const [komponenSemesterFilter, setKomponenSemesterFilter] = useState<string>('ALL');
   const [bills, setBills] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
   const [paymentMatchOptions, setPaymentMatchOptions] = useState<StudentPaymentMatchOptions | null>(null);
@@ -240,7 +244,15 @@ export default function StudentTagihanPage() {
   useEffect(() => {
     fetchStudentData();
     fetchManualAccounts();
-  }, []);
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('tab') === 'history') {
+        router.replace('/sikeu/mahasiswa/riwayat');
+      } else if (sp.get('tab') === 'bills') {
+        setActiveTab('bills');
+      }
+    }
+  }, [router]);
 
   const openPaymentMatch = (payment: StudentPaymentMatchPayment) => {
     setSelectedLegacyPayment(payment);
@@ -560,106 +572,65 @@ export default function StudentTagihanPage() {
 
   return (
     <div className="w-full space-y-6 animate-fade-in pb-6">
-      {/* ── HEADER BANNER ─────────────────────────────────────────────────────── */}
-      <div className="bg-gradient-to-r from-slate-900 via-primary-950 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 -mt-8 -mr-8 w-72 h-72 bg-primary-500/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="absolute bottom-0 right-1/4 -mb-12 w-56 h-56 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none"></div>
+      {/* ── HEADER BANNER (selaras mockup Pilih biaya) ────────────────────────── */}
+      <section className="bg-gradient-to-br from-[#1a2236] to-[#2a2d5c] text-white rounded-3xl px-6 sm:px-8 py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl sm:text-[30px] font-bold tracking-tight leading-tight text-white">
+            Tagihan Kuliah &amp; Pembayaran Mandiri
+          </h1>
+          <p className="text-sm text-[#d5dbe8]">
+            Pilih komponen, buat tagihan, lalu bayar.
+          </p>
+        </div>
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-full text-xs font-bold flex items-center gap-1.5">
-                <ShieldCheck size={14} /> Portal Keuangan Mahasiswa
-              </span>
-              <span className="px-3 py-1 bg-primary-500/20 text-primary-300 border border-primary-500/30 rounded-full text-xs font-bold">
-                SIKEU Integrated Payment
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              Tagihan Kuliah & Pembayaran Mandiri
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-              Kelola pembayaran biaya pendidikan per semester. Pilih untuk melunasi seluruh semester sekaligus atau bayar sebagian tagihan dengan Virtual Account BSN (H2H) / Xendit, transfer manual BNI/BSN, unduh Surat Tagihan Resmi (Invoice), dan cetak Kuitansi Lunas.
-            </p>
+        <div className="bg-white/10 backdrop-blur-md px-4 py-3 rounded-2xl border border-white/15 min-w-[240px] space-y-0.5">
+          <div className="text-xs font-bold text-white">{studentProfile.nama}</div>
+          <div className="text-xs text-[#d5dbe8] font-mono">
+            {studentProfile.nim} · {studentProfile.prodi}
           </div>
-
-          {/* Student Profile Card */}
-          <div className="bg-white/10 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-white/15 min-w-[280px] sm:min-w-[320px] space-y-2">
-            <div className="text-2xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <User size={13} className="text-primary-300" /> Mahasiswa Terautentikasi
-            </div>
-            <div className="text-base font-extrabold text-white">{studentProfile.nama}</div>
-            <div className="text-xs text-slate-300 flex items-center gap-2">
-              <span className="font-mono font-bold text-amber-300">{studentProfile.nim}</span>
-              <span>•</span>
-              <span>{studentProfile.prodi}</span>
-            </div>
-            <div className="text-2xs text-slate-400">
-              Angkatan {studentProfile.angkatan} • Status: <strong className="text-emerald-300">Aktif Kuliah</strong>
-            </div>
+          <div className="text-2xs text-slate-300">
+            Angkatan {studentProfile.angkatan}
           </div>
         </div>
-      </div>
+      </section>
 
 
 
-      {/* ── TABS NAVIGATION ───────────────────────────────────────────────────── */}
-      <div className="flex border-b border-slate-200 gap-2 overflow-x-auto pb-1">
-        <button
-          onClick={() => setActiveTab('bills')}
-          className={`px-5 py-3 text-xs font-extrabold rounded-xl transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'bills'
-              ? 'bg-primary-900 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <CreditCard size={16} /> 1. Tagihan Berjalan & Pembayaran
-          {bills.filter((b) => b.status !== 'lunas').length > 0 && (
-            <span className={`px-2 py-0.5 rounded-full text-2xs font-bold ${activeTab === 'bills' ? 'bg-rose-500 text-white' : 'bg-rose-100 text-rose-800'}`}>
-              {bills.filter((b) => b.status !== 'lunas').length}
-            </span>
-          )}
-        </button>
+      {/* ── TABS NAVIGATION (2 langkah + link sub-menu Riwayat) ───────────────── */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('komponen')}
+            className={`min-h-[46px] px-6 rounded-2xl text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
+              activeTab === 'komponen'
+                ? 'bg-[var(--module-primary)] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            <span>1. Pilih Komponen</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('komponen')}
-          className={`px-5 py-3 text-xs font-extrabold rounded-xl transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'komponen'
-              ? 'bg-primary-900 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <Layers size={16} /> 2. Pilih Komponen & Buat Tagihan
-          {(() => {
-            const pendingCount = [...(komponenData?.pembayaran_wajib || []), ...(komponenData?.pembayaran_mendatang || [])]
-              .filter((k) => k.status_bayar !== 'lunas' && !k.tagihan_id).length;
-            return pendingCount > 0 ? (
-              <span className={`px-2 py-0.5 rounded-full text-2xs font-bold ${activeTab === 'komponen' ? 'bg-amber-400 text-slate-900' : 'bg-amber-100 text-amber-800'}`}>
-                {pendingCount}
-              </span>
-            ) : null;
-          })()}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('history')}
-          className={`px-5 py-3 text-xs font-extrabold rounded-xl transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-            activeTab === 'history'
-              ? 'bg-primary-900 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <Receipt size={16} /> 3. Riwayat Pembayaran & Kuitansi Lunas
-          <span className={`px-2 py-0.5 rounded-full text-2xs font-bold ${activeTab === 'history' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
-            {payments.length}
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('bills')}
+            className={`min-h-[46px] px-6 rounded-2xl text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
+              activeTab === 'bills'
+                ? 'bg-[var(--module-primary)] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            <span>2. Bayar Tagihan ({bills.filter((b) => b.status !== 'lunas' && b.status !== 'batal').length})</span>
+          </button>
+        </div>
 
         <Link
-          href="/sikeu/panduan"
-          className="px-5 py-3 text-xs font-extrabold rounded-xl transition flex items-center gap-2 whitespace-nowrap cursor-pointer text-slate-600 hover:text-slate-900 hover:bg-slate-100 ml-auto"
+          href="/sikeu/mahasiswa/riwayat"
+          className="text-xs sm:text-sm font-semibold text-[var(--module-primary)] hover:opacity-80 inline-flex items-center gap-1.5"
         >
-          <HelpCircle size={16} /> Panduan Pembayaran
+          <Receipt size={15} />
+          <span>Riwayat &amp; Kuitansi ({payments.length})</span>
+          <ArrowRight size={14} />
         </Link>
       </div>
 
@@ -1087,22 +1058,61 @@ export default function StudentTagihanPage() {
         </div>
       )}
 
-      {/* ── TAB 2: PILIH KOMPONEN PEMBAYARAN & BUAT TAGIHAN MANDIRI ─────────────── */}
+      {/* ── TAB 1: PILIH KOMPONEN PEMBAYARAN & BUAT TAGIHAN MANDIRI ─────────────── */}
       {activeTab === 'komponen' && (() => {
         const q = komponenSearch.trim().toLowerCase();
+        const getKomponenStatus = (k: any): 'paid' | 'partial' | 'billed' | 'unpaid' => {
+          if (k.status_bayar === 'lunas') return 'paid';
+          if (k.status_bayar === 'sebagian') return 'partial';
+          if (k.tagihan_id) return 'billed';
+          return 'unpaid';
+        };
+
+        const rawWajib = komponenData?.pembayaran_wajib || [];
+        const rawMendatang = komponenData?.pembayaran_mendatang || [];
+        const allKomponen = [...rawWajib, ...rawMendatang];
+
+        const statusCounts = {
+          unpaid: allKomponen.filter((k) => getKomponenStatus(k) === 'unpaid').length,
+          partial: allKomponen.filter((k) => getKomponenStatus(k) === 'partial').length,
+          billed: allKomponen.filter((k) => getKomponenStatus(k) === 'billed').length,
+          paid: allKomponen.filter((k) => getKomponenStatus(k) === 'paid').length,
+          all: allKomponen.length,
+        };
+
+        const semesterSet = Array.from(
+          new Set(
+            allKomponen
+              .map((k) => k.semester ?? k.semester_ke)
+              .filter((s) => s !== null && s !== undefined)
+              .map((s) => Number(s))
+          )
+        ).sort((a, b) => a - b);
+
         const filterKomponen = (list: any[]) =>
-          q
-            ? list.filter(
-                (k) =>
-                  (k.nama || '').toLowerCase().includes(q) ||
-                  (k.kode || '').toLowerCase().includes(q) ||
-                  String(k.semester || '').includes(q)
-              )
-            : list;
-        const wajibList = filterKomponen(komponenData?.pembayaran_wajib || []);
-        const mendatangList = filterKomponen(komponenData?.pembayaran_mendatang || []);
-        const allKomponen = [...(komponenData?.pembayaran_wajib || []), ...(komponenData?.pembayaran_mendatang || [])];
-        const selectableAll = allKomponen.filter((k) => k.status_bayar !== 'lunas' && !k.tagihan_id);
+          list.filter((k) => {
+            const st = getKomponenStatus(k);
+            if (komponenStatusFilter !== 'all' && st !== komponenStatusFilter) return false;
+            const sem = k.semester ?? k.semester_ke;
+            if (komponenSemesterFilter === 'UMUM' && sem != null) return false;
+            if (
+              komponenSemesterFilter !== 'ALL' &&
+              komponenSemesterFilter !== 'UMUM' &&
+              String(sem ?? '') !== komponenSemesterFilter
+            ) {
+              return false;
+            }
+            if (!q) return true;
+            return (
+              (k.nama || '').toLowerCase().includes(q) ||
+              (k.kode || '').toLowerCase().includes(q) ||
+              String(sem || '').includes(q)
+            );
+          });
+
+        const wajibList = filterKomponen(rawWajib);
+        const mendatangList = filterKomponen(rawMendatang);
+        const selectableAll = allKomponen.filter((k) => getKomponenStatus(k) === 'unpaid');
         const selectedKomponen = allKomponen.filter((k) => selectedTarifIds.includes(k.setting_tarif_id));
         const totalSelectedNominal = selectedKomponen.reduce((acc, k) => acc + Number(k.nominal || 0), 0);
 
@@ -1141,133 +1151,98 @@ export default function StudentTagihanPage() {
           }
         };
 
-        const renderKomponenSection = (title: string, subtitle: string, items: any[], badgeColor: string) => (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <span>{title}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-2xs font-bold ${badgeColor}`}>
-                    {items.length} Komponen
-                  </span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
-              </div>
-              {items.some((k) => k.status_bayar !== 'lunas' && !k.tagihan_id) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const ids = items
-                      .filter((k) => k.status_bayar !== 'lunas' && !k.tagihan_id)
-                      .map((k) => k.setting_tarif_id);
-                    const allSelected = ids.every((id) => selectedTarifIds.includes(id));
-                    if (allSelected) {
-                      setSelectedTarifIds((prev) => prev.filter((id) => !ids.includes(id)));
-                    } else {
-                      setSelectedTarifIds((prev) => Array.from(new Set([...prev, ...ids])));
-                    }
-                  }}
-                  className="btn btn-secondary btn-xs text-xs font-bold"
-                >
-                  {items
-                    .filter((k) => k.status_bayar !== 'lunas' && !k.tagihan_id)
-                    .every((k) => selectedTarifIds.includes(k.setting_tarif_id))
-                    ? 'Batal Pilih Semua'
-                    : 'Pilih Semua Tersedia'}
-                </button>
-              )}
-            </div>
+        const renderKomponenSection = (title: string, items: any[]) => {
+          if (items.length === 0) return null;
+          const selectableIds = items
+            .filter((k) => getKomponenStatus(k) === 'unpaid')
+            .map((k) => k.setting_tarif_id);
+          const allSelected =
+            selectableIds.length > 0 && selectableIds.every((id) => selectedTarifIds.includes(id));
 
-            {items.length === 0 ? (
-              <div className="card p-6 text-center text-xs text-slate-500">
-                Tidak ada komponen pada kategori ini.
+          return (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-[#17213a]">
+                  {title} · <span className="text-[#5b677c] font-semibold">{items.length} komponen</span>
+                </span>
+                {selectableIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (allSelected) {
+                        setSelectedTarifIds((prev) => prev.filter((id) => !selectableIds.includes(id)));
+                      } else {
+                        setSelectedTarifIds((prev) => Array.from(new Set([...prev, ...selectableIds])));
+                      }
+                    }}
+                    className="text-xs font-semibold text-[var(--module-primary)] hover:opacity-80 cursor-pointer"
+                  >
+                    {allSelected ? 'Batal pilih semua' : 'Pilih semua tersedia'}
+                  </button>
+                )}
               </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+
+              <div className="space-y-2.5">
                 {items.map((item) => {
-                  const isLunas = item.status_bayar === 'lunas';
-                  const isSebagian = item.status_bayar === 'sebagian';
-                  const hasBill = Boolean(item.tagihan_id);
-                  const canSelect = !isLunas && !isSebagian && !hasBill;
+                  const st = getKomponenStatus(item);
+                  const isLunas = st === 'paid';
+                  const isSebagian = st === 'partial';
+                  const hasBill = st === 'billed';
+                  const canSelect = st === 'unpaid';
                   const isSelected = selectedTarifIds.includes(item.setting_tarif_id);
-                  const refs: Array<{ tagihan_id: number; nomor_tagihan: string; terbayar: number; keterangan?: string | null; source_system?: string | null }> =
+                  const refs: Array<{ tagihan_id: number; nomor_tagihan: string; terbayar: number }> =
                     Array.isArray(item.riwayat_pembayaran_refs) ? item.riwayat_pembayaran_refs : [];
 
                   return (
                     <div
                       key={item.setting_tarif_id}
                       onClick={() => canSelect && toggleSelectTarif(item.setting_tarif_id)}
-                      className={`card p-4 transition-all border ${
-                        canSelect ? 'cursor-pointer hover:border-primary-400' : 'opacity-90 bg-slate-50/70'
-                      } ${isSelected ? 'ring-2 ring-primary-600 border-primary-600 bg-primary-50/20' : 'border-slate-200'}`}
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-h-[58px] px-4 py-3 rounded-2xl border transition ${
+                        isSelected
+                          ? 'border-[var(--module-primary)] bg-primary-50/40 ring-1 ring-[var(--module-primary)]/30'
+                          : isLunas
+                          ? 'border-slate-200 bg-slate-50/80'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      } ${canSelect ? 'cursor-pointer' : ''}`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3">
-                          {canSelect ? (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleSelectTarif(item.setting_tarif_id);
-                              }}
-                              className={`mt-0.5 transition ${isSelected ? 'text-primary-600' : 'text-slate-400 hover:text-primary-600'}`}
-                            >
-                              {isSelected ? <CheckSquare size={20} /> : <Square size={20} />}
-                            </button>
-                          ) : (
-                            <CheckCircle2
-                              size={20}
-                              className={`mt-0.5 shrink-0 ${isLunas ? 'text-emerald-600' : 'text-amber-500'}`}
+                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                        {canSelect ? (
+                          <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                            <Checkbox
+                              id={`komp-${item.setting_tarif_id}`}
+                              checked={isSelected}
+                              onChange={() => toggleSelectTarif(item.setting_tarif_id)}
+                              className="w-5 h-5"
                             />
-                          )}
+                          </div>
+                        ) : (
+                          <CheckCircle2
+                            size={20}
+                            className={`shrink-0 ${isLunas ? 'text-[var(--module-primary)]' : 'text-amber-600'}`}
+                          />
+                        )}
 
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {(item.kode || item.kode_tarif) && (
-                                <span className="font-mono text-2xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                                  {item.kode || item.kode_tarif}
-                                </span>
-                              )}
-                              {(item.tipe || item.kategori) && (
-                                <span className="text-2xs font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 uppercase">
-                                  {item.tipe || item.kategori}
-                                </span>
-                              )}
-                              {(item.semester ?? item.semester_ke) != null && (
-                                <span className="text-2xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                                  Sem. {item.semester ?? item.semester_ke}
-                                </span>
-                              )}
-                            </div>
-                            <div className="font-extrabold text-sm text-slate-900">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong className={`text-sm ${isLunas ? 'text-[#5b677c]' : 'text-[#17213a]'}`}>
                               {item.nama || item.nama_tarif || item.kode || 'Komponen Pembayaran'}
-                            </div>
-                            {item.keterangan && (
-                              <div className="text-2xs text-slate-500">{item.keterangan}</div>
-                            )}
-                            {isLunas ? (
-                              <span className="inline-flex items-center gap-1 text-2xs font-bold text-emerald-700">
-                                <CheckCircle2 size={12} /> Lunas{item.is_legacy_paid ? ' (tercatat di riwayat migrasi)' : ''}
+                            </strong>
+                            {(item.semester ?? item.semester_ke) != null && (
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-[#5b677c]">
+                                Sem. {item.semester ?? item.semester_ke}
                               </span>
-                            ) : isSebagian ? (
-                              <div className="space-y-1">
-                                <span className="inline-flex items-center gap-1 text-2xs font-bold text-amber-700">
-                                  <Clock size={12} /> Sudah dibayar sebagian: {formatRupiah(item.terbayar || 0)} • Sisa {formatRupiah(item.sisa || 0)}
-                                </span>
-                                {item.is_legacy_paid && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveTab('history');
-                                    }}
-                                    className="block text-left text-2xs font-semibold text-indigo-700 hover:underline"
-                                  >
-                                    Lihat detail di Tab 3 (Riwayat Pembayaran)
-                                  </button>
-                                )}
-                              </div>
-                            ) : hasBill ? (
+                            )}
+                            {isLunas && (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                Lunas{item.is_legacy_paid ? ' (migrasi)' : ''}
+                              </span>
+                            )}
+                            {isSebagian && (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-[#a85400]">
+                                Sebagian · Sisa {formatRupiah(item.sisa || 0)}
+                              </span>
+                            )}
+                            {hasBill && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1275,156 +1250,192 @@ export default function StudentTagihanPage() {
                                   setActiveTab('bills');
                                   if (item.tagihan_id) setSelectedBillIds([item.tagihan_id]);
                                 }}
-                                className="inline-flex items-center gap-1 text-2xs font-bold text-amber-700 hover:underline"
+                                className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 hover:underline cursor-pointer"
                               >
-                                <Clock size={12} /> Tagihan sudah terbit ({item.kode_tagihan || `#${item.tagihan_id}`}) — Lihat di Tab 1
+                                Tagihan {item.kode_tagihan || `#${item.tagihan_id}`} →
                               </button>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-2xs font-medium text-slate-500">
-                                Siap dicentang untuk dibuatkan tagihan
-                              </span>
-                            )}
-                            {refs.length > 0 && (
-                              <div className="pt-1 space-y-0.5 text-2xs text-slate-600">
-                                {refs.slice(0, 2).map((ref, refIdx) => (
-                                  <div key={`${ref.tagihan_id}-${refIdx}`} className="font-mono">
-                                    • {ref.nomor_tagihan}: {formatRupiah(ref.terbayar)}
-                                  </div>
-                                ))}
-                              </div>
                             )}
                           </div>
-                        </div>
-
-                        <div className="text-right shrink-0">
-                          <div className="font-mono font-extrabold text-sm text-slate-900">
-                            {formatRupiah(item.nominal)}
-                          </div>
-                          {item.is_wajib && (
-                            <span className="text-2xs font-bold text-rose-600 uppercase">Wajib</span>
+                          {(item.keterangan || refs.length > 0) && (
+                            <p className="text-xs text-[#5b677c] font-mono truncate">
+                              {refs.length > 0
+                                ? refs.slice(0, 2).map((r) => `${r.nomor_tagihan}: ${formatRupiah(r.terbayar)}`).join(' · ')
+                                : item.keterangan}
+                            </p>
                           )}
                         </div>
+                      </div>
+
+                      <div className="text-right shrink-0 pl-8 sm:pl-0">
+                        <strong className={`text-sm sm:text-base font-mono tabular-nums ${isLunas ? 'text-[#5b677c]' : 'text-[#17213a]'}`}>
+                          {formatRupiah(item.nominal)}
+                        </strong>
                       </div>
                     </div>
                   );
                 })}
               </div>
-            )}
-          </div>
-        );
+            </div>
+          );
+        };
 
         const unmappedLegacyCount = payments.filter((p) => p.is_legacy && !p.has_detail_rincian).length;
+        const statusFilterItems: Array<{ key: 'unpaid' | 'partial' | 'billed' | 'paid' | 'all'; label: string; count: number }> = [
+          { key: 'unpaid', label: 'Belum Dibayar', count: statusCounts.unpaid },
+          { key: 'partial', label: 'Sebagian', count: statusCounts.partial },
+          { key: 'billed', label: 'Tagihan Terbit', count: statusCounts.billed },
+          { key: 'paid', label: 'Sudah Lunas', count: statusCounts.paid },
+          { key: 'all', label: 'Semua', count: statusCounts.all },
+        ];
 
         return (
-          <div className="space-y-6 pb-24">
+          <div className="space-y-4 pb-12">
             {unmappedLegacyCount > 0 && (
-              <div className="card p-4 bg-amber-50/90 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl p-4 bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <AlertCircle size={18} className="text-amber-700 mt-0.5 shrink-0" />
+                  <AlertCircle size={18} className="text-[#a85400] mt-0.5 shrink-0" />
                   <div className="text-xs text-amber-950 space-y-0.5">
-                    <div className="font-extrabold">
-                      Perhatian: Ada {unmappedLegacyCount} riwayat pembayaran migrasi yang belum terpetakan ke komponen biaya
+                    <div className="font-bold">
+                      Ada {unmappedLegacyCount} pembayaran migrasi yang belum terpetakan ke komponen biaya
                     </div>
                     <div className="text-amber-800">
-                      Jika Anda merasa sudah pernah membayar salah satu komponen di bawah, jangan langsung membuat tagihan ganda — periksa <strong>Tab 3 (Riwayat Pembayaran)</strong> dan ajukan <strong>Cocokkan tagihan</strong> atau konfirmasi ke Bagian Keuangan.
+                      Cek terlebih dahulu di menu <strong>Riwayat &amp; Kuitansi</strong> sebelum membuat tagihan baru agar tidak ganda.
                     </div>
                   </div>
                 </div>
+                <Link href="/sikeu/mahasiswa/riwayat?filter=unmapped">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-xs font-bold border-amber-300 bg-white text-amber-900"
+                  >
+                    Cek Riwayat ({unmappedLegacyCount})
+                  </Button>
+                </Link>
+              </div>
+            )}
+
+            <section className="bg-white border border-[#e1e6ee] rounded-3xl p-5 sm:p-6 space-y-5">
+              {/* Baris Judul + Toggle Lunas seperti mockup */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-[#17213a]">
+                    {komponenStatusFilter === 'unpaid' ? 'Belum dibayar' : komponenStatusFilter === 'paid' ? 'Sudah lunas' : 'Daftar komponen'}{' '}
+                    <span className="text-[#5b677c] font-normal">
+                      · dibuka s/d Semester {komponenData?.effective_max_semester ?? komponenData?.semester_berjalan ?? '-'}
+                    </span>
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setKomponenStatusFilter((prev) => (prev === 'paid' ? 'unpaid' : 'paid'))
+                  }
+                  className="text-xs sm:text-sm font-semibold text-[var(--module-primary)] hover:opacity-80 cursor-pointer"
+                >
+                  {komponenStatusFilter === 'paid'
+                    ? 'Tampilkan yang belum dibayar'
+                    : `Tampilkan yang sudah lunas (${statusCounts.paid})`}
+                </button>
+              </div>
+
+              {/* Filter Status Pills + Pencarian + Semester */}
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap gap-2">
+                  {statusFilterItems.map((pill) => {
+                    const active = komponenStatusFilter === pill.key;
+                    return (
+                      <button
+                        key={pill.key}
+                        type="button"
+                        onClick={() => setKomponenStatusFilter(pill.key)}
+                        className={`min-h-[38px] px-3.5 rounded-2xl text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer border ${
+                          active
+                            ? 'bg-[var(--module-primary)] text-white border-[var(--module-primary)]'
+                            : 'bg-slate-100 text-slate-600 border-transparent hover:bg-slate-200'
+                        }`}
+                      >
+                        <span>{pill.label}</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${active ? 'bg-white/20 text-white' : 'bg-white text-[#17213a]'}`}>
+                          {pill.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex-1 min-w-[220px] max-w-md">
+                    <Input
+                      type="text"
+                      value={komponenSearch}
+                      onChange={(e) => setKomponenSearch(e.target.value)}
+                      placeholder="Cari komponen (mis. SPP, UKT, Praktik)..."
+                      prefixIcon={<Search size={15} className="text-slate-400" />}
+                      className="text-xs"
+                    />
+                  </div>
+                  <div className="w-48">
+                    <Select
+                      value={komponenSemesterFilter}
+                      onChange={(v: any) =>
+                        setKomponenSemesterFilter(typeof v === 'object' && v?.target ? v.target.value : String(v))
+                      }
+                      options={[
+                        { value: 'ALL', label: 'Semua Semester' },
+                        ...semesterSet.map((s) => ({ value: String(s), label: `Semester ${s}` })),
+                        { value: 'UMUM', label: 'Umum / Tanpa Smt' },
+                      ]}
+                    />
+                  </div>
+                  {selectableAll.length > 0 && (
+                    <span className="text-xs font-semibold text-[#5b677c] ml-auto">
+                      {selectableAll.length} siap dibayar
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {wajibList.length === 0 && mendatangList.length === 0 ? (
+                <div className="py-10 text-center text-sm text-[#5b677c]">
+                  Tidak ada komponen pada filter ini.
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {renderKomponenSection('Pembayaran Wajib & Semester Berjalan', wajibList)}
+                  {renderKomponenSection('Pembayaran Mendatang (Bayar Lebih Awal)', mendatangList)}
+                </div>
+              )}
+            </section>
+
+            {/* Bar Aksi Bawah (selaras mockup Pilih biaya) */}
+            <section className="bg-white border border-[#e1e6ee] rounded-3xl px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="text-base sm:text-lg text-[#17213a]">
+                {selectedTarifIds.length} komponen ·{' '}
+                <strong>Total {formatRupiah(totalSelectedNominal)}</strong>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
-                  onClick={() => setActiveTab('history')}
-                  className="text-xs font-bold border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+                  disabled={creatingTagihan || selectedTarifIds.length === 0}
+                  onClick={() => handleCreateTagihan(false)}
+                  className="min-h-[44px] px-4 rounded-xl font-bold text-xs"
                 >
-                  Cek Riwayat ({unmappedLegacyCount})
+                  {creatingTagihan ? 'Memproses...' : 'Simpan ke Tagihan'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={creatingTagihan || selectedTarifIds.length === 0}
+                  onClick={() => handleCreateTagihan(true)}
+                  className="min-h-[44px] px-5 rounded-xl bg-[var(--module-primary)] hover:opacity-90 border-none text-white font-bold text-sm"
+                >
+                  {creatingTagihan ? 'Memproses...' : 'Buat Tagihan & Lanjut Bayar'}
                 </Button>
               </div>
-            )}
-
-            <div className="card p-4 bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <Info size={18} className="text-indigo-700 mt-0.5 shrink-0" />
-                <div className="text-xs text-indigo-950 space-y-0.5">
-                  <div className="font-extrabold">
-                    Checklist Komponen Pembayaran (Angkatan {komponenData?.angkatan || '-'} • Batas Semester Dibuka: Semester {komponenData?.effective_max_semester ?? komponenData?.semester_berjalan ?? '-'})
-                  </div>
-                  <div className="text-indigo-800">
-                    Centang 1 atau lebih komponen prioritas yang ingin dibayar dalam 1 transaksi, atau klik <strong>Pilih Semua Tersedia</strong> untuk melunasi sekaligus.
-                    {komponenData && !komponenData.izinkan_bayar_mendatang && (
-                      <span className="block text-indigo-700 font-semibold mt-0.5">
-                        Pembayaran semester mendatang dikunci oleh Bagian Keuangan (hanya s/d Semester {komponenData.effective_max_semester ?? komponenData.semester_berjalan} yang dibuka).
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative flex-1 min-w-60 max-w-md">
-                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none z-10" />
-                <Input
-                  type="text"
-                  value={komponenSearch}
-                  onChange={(e) => setKomponenSearch(e.target.value)}
-                  placeholder="Cari komponen pembayaran (misal: UKT, SKS, Semester)..."
-                  className="pl-9 text-xs"
-                />
-              </div>
-              {selectableAll.length > 0 && (
-                <div className="text-xs font-bold text-indigo-800">
-                  {selectableAll.length} komponen tersedia
-                </div>
-              )}
-            </div>
-
-            {renderKomponenSection(
-              'Pembayaran Wajib & Semester Berjalan',
-              'Komponen tarif wajib dan tagihan hingga semester berjalan Anda.',
-              wajibList,
-              'bg-rose-100 text-rose-800'
-            )}
-
-            {renderKomponenSection(
-              'Pembayaran Mendatang (Bayar Lebih Awal)',
-              'Komponen SPP atau biaya semester berikutnya jika ingin melunasi lebih awal.',
-              mendatangList,
-              'bg-slate-200 text-slate-700'
-            )}
-
-            {selectedTarifIds.length > 0 && (
-              <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-8 z-40 bg-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-2xl border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-3xl">
-                <div className="space-y-0.5 text-center sm:text-left">
-                  <div className="flex items-center justify-center sm:justify-start gap-2">
-                    <span className="badge badge-green font-bold text-2xs">{selectedTarifIds.length} Komponen Dipilih</span>
-                    <span className="text-xs text-slate-400">Estimasi Total Tagihan:</span>
-                  </div>
-                  <div className="text-xl sm:text-2xl font-black text-amber-300 font-mono">
-                    {formatRupiah(totalSelectedNominal)}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={creatingTagihan}
-                    onClick={() => handleCreateTagihan(false)}
-                    className="btn btn-secondary btn-sm text-xs font-bold flex items-center gap-1.5"
-                  >
-                    <FileText size={14} /> {creatingTagihan ? 'Memproses...' : 'Simpan ke Tagihan'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={creatingTagihan}
-                    onClick={() => handleCreateTagihan(true)}
-                    className="btn btn-primary btn-sm text-xs font-bold flex items-center gap-1.5 shadow-md bg-emerald-600 hover:bg-emerald-500 border-none"
-                  >
-                    <CreditCard size={14} /> {creatingTagihan ? 'Memproses...' : `Bayar Sekarang (${formatRupiah(totalSelectedNominal)})`}
-                  </button>
-                </div>
-              </div>
-            )}
+            </section>
           </div>
         );
       })()}
@@ -2073,41 +2084,39 @@ export default function StudentTagihanPage() {
 
           {/* 2. Filter Semester */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Semester Perkuliahan
-            </label>
-            <select
+            <Select
+              label="Semester Perkuliahan"
               value={selectedSemester}
-              onChange={(e) => setSelectedSemester(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-xs font-semibold border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-primary-500 focus:outline-none transition"
-            >
-              <option value="ALL">Semua Semester ({bills.length} Tagihan)</option>
-              {availableSemesters.map((s) => {
-                const count = bills.filter((b) => b.semester === s.semester || b.periode_label?.includes(`Semester ${s.semester}`)).length;
-                return (
-                  <option key={s.semester} value={s.semester.toString()}>
-                    Semester {s.semester} ({count} Tagihan)
-                  </option>
-                );
-              })}
-            </select>
+              onChange={(v: any) =>
+                setSelectedSemester(typeof v === 'object' && v?.target ? v.target.value : String(v))
+              }
+              options={[
+                { value: 'ALL', label: `Semua Semester (${bills.length} Tagihan)` },
+                ...availableSemesters.map((s) => {
+                  const count = bills.filter(
+                    (b) => b.semester === s.semester || b.periode_label?.includes(`Semester ${s.semester}`)
+                  ).length;
+                  return { value: s.semester.toString(), label: `Semester ${s.semester} (${count} Tagihan)` };
+                }),
+              ]}
+            />
           </div>
 
           {/* 3. Filter Status Tagihan */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Status Pembayaran
-            </label>
-            <select
+            <Select
+              label="Status Pembayaran"
               value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-xs font-semibold border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-primary-500 focus:outline-none transition"
-            >
-              <option value="ALL">Semua Status Belum Lunas</option>
-              <option value="belum_bayar">Belum Bayar (Aktif)</option>
-              <option value="sebagian">Sebagian (Cicilan)</option>
-              <option value="dispensasi">Dispensasi Disetujui</option>
-            </select>
+              onChange={(v: any) =>
+                setSelectedStatus(typeof v === 'object' && v?.target ? v.target.value : String(v))
+              }
+              options={[
+                { value: 'ALL', label: 'Semua Status Belum Lunas' },
+                { value: 'belum_bayar', label: 'Belum Bayar (Aktif)' },
+                { value: 'sebagian', label: 'Sebagian (Cicilan)' },
+                { value: 'dispensasi', label: 'Dispensasi Disetujui' },
+              ]}
+            />
           </div>
 
           {/* Ringkasan Filter Info */}
