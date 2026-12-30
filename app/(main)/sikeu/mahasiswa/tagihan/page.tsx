@@ -596,42 +596,31 @@ export default function StudentTagihanPage() {
 
 
 
-      {/* ── TABS NAVIGATION (2 langkah + link sub-menu Riwayat) ───────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setActiveTab('komponen')}
-            className={`min-h-[46px] px-6 rounded-2xl text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
-              activeTab === 'komponen'
-                ? 'bg-[var(--module-primary)] text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            <span>1. Pilih Komponen</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('bills')}
-            className={`min-h-[46px] px-6 rounded-2xl text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
-              activeTab === 'bills'
-                ? 'bg-[var(--module-primary)] text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            <span>2. Bayar Tagihan ({bills.filter((b) => b.status !== 'lunas' && b.status !== 'batal').length})</span>
-          </button>
-        </div>
-
-        <Link
-          href="/sikeu/mahasiswa/riwayat"
-          className="text-xs sm:text-sm font-semibold text-[var(--module-primary)] hover:opacity-80 inline-flex items-center gap-1.5"
+      {/* ── TABS NAVIGATION (2 langkah; Riwayat & Panduan ada di menu kiri) ──── */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setActiveTab('komponen')}
+          className={`min-h-[46px] px-6 rounded-2xl text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
+            activeTab === 'komponen'
+              ? 'bg-[var(--module-primary)] text-white shadow-xs'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`}
         >
-          <Receipt size={15} />
-          <span>Riwayat &amp; Kuitansi ({payments.length})</span>
-          <ArrowRight size={14} />
-        </Link>
+          <span>1. Pilih Komponen</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('bills')}
+          className={`min-h-[46px] px-6 rounded-2xl text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
+            activeTab === 'bills'
+              ? 'bg-[var(--module-primary)] text-white shadow-xs'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          <span>2. Bayar Tagihan ({bills.filter((b) => b.status !== 'lunas' && b.status !== 'batal').length})</span>
+        </button>
       </div>
 
       {/* ── TAB 1: TAGIHAN BERJALAN & PEMBAYARAN ─────────────────────────────────── */}
