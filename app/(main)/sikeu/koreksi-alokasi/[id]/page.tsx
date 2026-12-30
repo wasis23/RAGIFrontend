@@ -70,7 +70,12 @@ export default function DetailKoreksiPage() {
       key: 'to',
       label: 'KE TAGIHAN',
       render: (row) => (
-        <p className="text-xs font-mono font-bold text-slate-800">{row.to_tagihan?.nomor_tagihan ?? `#${row.to_tagihan_id}`}</p>
+        <p className="text-xs font-mono font-bold text-slate-800">
+          {row.to_tagihan?.nomor_tagihan ??
+            (row.to_master_biaya?.nama
+              ? `[Tagihan Baru] ${row.to_master_biaya.nama}`
+              : `#${row.to_tagihan_id ?? '-'}`)}
+        </p>
       ),
     },
     {
@@ -156,12 +161,17 @@ export default function DetailKoreksiPage() {
                 <h2 className="font-bold text-sm">Dampak Terkini per Target</h2>
               </div>
               <div className="card-body space-y-2 text-xs text-slate-700">
-                {sim.dampak_target?.map((d: any) => (
-                  <p key={d.to_tagihan_id}>
+                {sim.dampak_target?.map((d: any, idx: number) => (
+                  <p key={d.to_tagihan_id ?? `new-${d.to_master_biaya_id ?? idx}`}>
                     {d.nomor_tagihan}: sisa {formatRupiah(d.sisa_sebelum)} → <strong>{formatRupiah(d.sisa_setelah)}</strong>{' '}
                     {d.akan_lunas ? '(lunas)' : '(masih kurang)'}
                   </p>
                 ))}
+                {Number(sim.total_sisa_di_asal || 0) > 0 && (
+                  <p className="text-emerald-700 font-semibold">
+                    Sisa dana tetap di tagihan asal: {formatRupiah(Number(sim.total_sisa_di_asal))}
+                  </p>
+                )}
                 {sim.ada_kekurangan && <p className="font-bold text-amber-800">{sim.usulan_tagihan_kekurangan}</p>}
               </div>
             </div>

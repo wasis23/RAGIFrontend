@@ -1717,7 +1717,17 @@ export const sikeuService = {
     return data;
   },
 
-  simulateKoreksiAlokasi: async (payload: { details: Array<{ from_tagihan_id: number; to_tagihan_id: number; nominal_dialihkan: number; keterangan?: string }> }) => {
+  simulateKoreksiAlokasi: async (payload: {
+    details: Array<{
+      from_tagihan_id: number;
+      to_tagihan_id?: number | null;
+      to_master_biaya_id?: number | null;
+      to_nominal_tagihan?: number | null;
+      to_semester?: number | null;
+      nominal_dialihkan: number;
+      keterangan?: string | null;
+    }>;
+  }) => {
     const { data } = await apiClient.post<ApiResponse<any>>('/v1/sikeu/koreksi-alokasi/simulate', payload);
     return data;
   },
@@ -1728,7 +1738,15 @@ export const sikeuService = {
     tahun_akademik_id?: number;
     semester?: number;
     buat_tagihan_kekurangan?: boolean;
-    details: Array<{ from_tagihan_id: number; to_tagihan_id: number; nominal_dialihkan: number; keterangan?: string }>;
+    details: Array<{
+      from_tagihan_id: number;
+      to_tagihan_id?: number | null;
+      to_master_biaya_id?: number | null;
+      to_nominal_tagihan?: number | null;
+      to_semester?: number | null;
+      nominal_dialihkan: number;
+      keterangan?: string | null;
+    }>;
   }) => {
     const { data } = await apiClient.post<ApiResponse<any>>('/v1/sikeu/koreksi-alokasi/draft', payload);
     return data;

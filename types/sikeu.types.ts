@@ -511,7 +511,10 @@ export interface KoreksiAlokasiKonsolidasi {
 
 export interface KoreksiAlokasiDetailInput {
   from_tagihan_id: number;
-  to_tagihan_id: number;
+  to_tagihan_id?: number | null;
+  to_master_biaya_id?: number | null;
+  to_nominal_tagihan?: number | null;
+  to_semester?: number | null;
   nominal_dialihkan: number;
   from_detail_tagihan_id?: number | null;
   to_detail_tagihan_id?: number | null;
@@ -519,7 +522,11 @@ export interface KoreksiAlokasiDetailInput {
 }
 
 export interface KoreksiAlokasiDampakTarget {
-  to_tagihan_id: number;
+  to_tagihan_id: number | null;
+  to_master_biaya_id?: number | null;
+  master_biaya_nama?: string | null;
+  to_semester?: number | null;
+  is_tagihan_baru?: boolean;
   nomor_tagihan: string;
   total_bersih: number;
   terbayar_sebelum: number;
@@ -531,6 +538,7 @@ export interface KoreksiAlokasiDampakTarget {
 
 export interface KoreksiAlokasiSimulasi {
   total_dialihkan: number;
+  total_sisa_di_asal?: number;
   dampak_target: KoreksiAlokasiDampakTarget[];
   ada_kekurangan: boolean;
   total_kekurangan: number;
@@ -561,11 +569,15 @@ export interface KoreksiAlokasi {
   details?: Array<{
     id: number;
     from_tagihan_id: number;
-    to_tagihan_id: number;
+    to_tagihan_id?: number | null;
+    to_master_biaya_id?: number | null;
+    to_nominal_tagihan?: number | null;
+    to_semester?: number | null;
     nominal_dialihkan: number;
     keterangan?: string | null;
     from_tagihan?: { id: number; nomor_tagihan: string };
     to_tagihan?: { id: number; nomor_tagihan: string };
+    to_master_biaya?: { id: number; kode?: string; nama: string };
   }>;
 }
 

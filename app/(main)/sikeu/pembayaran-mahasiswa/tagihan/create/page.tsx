@@ -63,6 +63,10 @@ interface DynamicTarifItem {
   semester?: number | null;
   cakupan_semester?: string;
   keterangan?: string;
+  is_sudah_terbayar?: boolean;
+  status_bayar?: 'lunas' | 'sebagian' | 'belum_bayar';
+  nominal_terbayar?: number;
+  nomor_tagihan_terbayar?: string | null;
   selected?: boolean;
   customNominal?: number;
 }
@@ -323,14 +327,18 @@ export default function CreateTagihanMahasiswaPage() {
       const items = Array.isArray(res.data?.komponen_tarif) ? res.data.komponen_tarif : [];
 
       const activeSemester = indivSemester ? Number(indivSemester) : null;
-      const mapped: DynamicTarifItem[] = items.map((item: any) => ({
-        ...item,
-        selected:
-          item.semester === null ||
-          item.semester === undefined ||
-          (activeSemester !== null && Number(item.semester) === activeSemester),
-        customNominal: item.nominal,
-      }));
+      const mapped: DynamicTarifItem[] = items.map((item: any) => {
+        const isPaid = Boolean(item.is_sudah_terbayar);
+        return {
+          ...item,
+          selected:
+            !isPaid &&
+            (item.semester === null ||
+              item.semester === undefined ||
+              (activeSemester !== null && Number(item.semester) === activeSemester)),
+          customNominal: item.nominal,
+        };
+      });
 
       setStudentDynamicTarifs(mapped);
     } catch {
@@ -343,8 +351,9 @@ export default function CreateTagihanMahasiswaPage() {
 
   const toggleStudentTarifItem = (index: number) => {
     setStudentDynamicTarifs((prev) => {
+      if (prev[index]?.is_sudah_terbayar) return prev;
       const copy = [...prev];
-      copy[index].selected = !copy[index].selected;
+      copy[index] = { ...copy[index], selected: !copy[index].selected };
       return copy;
     });
   };
@@ -365,7 +374,7 @@ export default function CreateTagihanMahasiswaPage() {
       return;
     }
 
-    const selectedItems = studentDynamicTarifs.filter((t) => t.selected);
+    const selectedItems = studentDynamicTarifs.filter((t) => t.selected && !t.is_sudah_terbayar);
     if (selectedItems.length === 0) {
       toast.error('Pilih minimal satu komponen tarif biaya dinamis');
       return;
@@ -402,9 +411,14 @@ export default function CreateTagihanMahasiswaPage() {
 
   const totalIndivNominal = useMemo(() => {
     return studentDynamicTarifs
-      .filter((t) => t.selected)
+      .filter((t) => t.selected && !t.is_sudah_terbayar)
       .reduce((sum, item) => sum + (Number(item.customNominal || item.nominal) || 0), 0);
   }, [studentDynamicTarifs]);
+
+  const paidIndivCount = useMemo(
+    () => studentDynamicTarifs.filter((t) => t.is_sudah_terbayar).length,
+    [studentDynamicTarifs]
+  );
 
   const handleCopyVa = (va: string) => {
     navigator.clipboard.writeText(va);
@@ -858,6 +872,7 @@ export default function CreateTagihanMahasiswaPage() {
                 </h2>
                 <span className="text-2xs text-slate-500 font-medium">
                   Mengikuti matriks angkatan {selectedStudent.tahun_angkatan} & prodi
+                  {paidIndivCount > 0 ? ` • ${paidIndivCount} sudah terbayar (dikunci)` : ''}
                 </span>
               </div>
 
@@ -890,42 +905,69 @@ export default function CreateTagihanMahasiswaPage() {
                 </div>
               ) : (
                 <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden text-xs">
-                  {studentDynamicTarifs.map((item, idx) => (
-                    <div
-                      key={item.setting_tarif_id || idx}
-                      className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        item.selected ? 'bg-primary-50/20' : 'bg-white opacity-60'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(item.selected)}
-                          onChange={() => toggleStudentTarifItem(idx)}
-                          className="mt-0.5 rounded border-slate-300 text-primary-600 focus:ring-primary-500 cursor-pointer"
-                        />
-                        <div className="space-y-0.5">
-                          <span className="font-bold text-slate-900 block text-xs">{item.nama}</span>
-                          <span className="font-mono text-2xs text-slate-500">
-                            {item.kode} • Cakupan:{' '}
-                            {item.cakupan === 'spesifik_prodi' ? 'Khusus Prodi' : 'Semua Prodi (Global)'}
-                            {item.semester !== null && item.semester !== undefined ? ` • Khusus Smt ${item.semester}` : ' • Semua Semester'}
-                          </span>
+                  {studentDynamicTarifs.map((item, idx) => {
+                    const isPaid = Boolean(item.is_sudah_terbayar);
+                    const isPartial = !isPaid && item.status_bayar === 'sebagian';
+                    return (
+                      <div
+                        key={item.setting_tarif_id || idx}
+                        className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isPaid
+                            ? 'bg-emerald-50/40 opacity-75'
+                            : item.selected
+                            ? 'bg-primary-50/20'
+                            : 'bg-white opacity-60'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <Checkbox
+                            id={`indiv-tarif-${item.setting_tarif_id || idx}`}
+                            checked={!isPaid && Boolean(item.selected)}
+                            disabled={isPaid}
+                            onChange={() => toggleStudentTarifItem(idx)}
+                            title={isPaid ? 'Komponen ini sudah terbayar dan tidak dapat dipilih ulang' : undefined}
+                            className="mt-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                          />
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className={`font-bold text-xs ${isPaid ? 'text-slate-600' : 'text-slate-900'}`}>
+                                {item.nama}
+                              </span>
+                              {isPaid && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  <CheckCircle2 size={10} />
+                                  Sudah Terbayar
+                                  {item.nomor_tagihan_terbayar ? ` • ${item.nomor_tagihan_terbayar}` : ''}
+                                </span>
+                              )}
+                              {isPartial && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                                  Terbayar Sebagian ({formatRupiah(Number(item.nominal_terbayar || 0))})
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono text-2xs text-slate-500">
+                              {item.kode} • Cakupan:{' '}
+                              {item.cakupan === 'spesifik_prodi' ? 'Khusus Prodi' : 'Semua Prodi (Global)'}
+                              {item.semester !== null && item.semester !== undefined ? ` • Khusus Smt ${item.semester}` : ' • Semua Semester'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pl-7 sm:pl-0">
+                          <span className="text-2xs text-slate-500 font-medium">Nominal:</span>
+                          <Input
+                            id={`indiv-nominal-${item.setting_tarif_id || idx}`}
+                            type="number"
+                            disabled={isPaid || !item.selected}
+                            value={item.customNominal ?? item.nominal}
+                            onChange={(e) => updateStudentTarifNominal(idx, Number(e.target.value))}
+                            className="w-36 px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+                          />
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-2 pl-7 sm:pl-0">
-                        <span className="text-2xs text-slate-500 font-medium">Nominal:</span>
-                        <input
-                          type="number"
-                          disabled={!item.selected}
-                          value={item.customNominal ?? item.nominal}
-                          onChange={(e) => updateStudentTarifNominal(idx, Number(e.target.value))}
-                          className="w-36 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 disabled:bg-slate-100"
-                        />
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   <div className="p-4 bg-slate-50 flex items-center justify-between">
                     <span className="font-bold text-slate-900 text-xs">Total Tagihan:</span>
