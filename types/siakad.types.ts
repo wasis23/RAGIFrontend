@@ -61,6 +61,47 @@ export interface MataKuliah {
     tipe: 'wajib' | 'pilihan' | 'wajib_prodi';
 }
 
+export interface DosenRingkas {
+    id?: number;
+    nama_lengkap?: string | null;
+    nama_gelar?: string | null;
+}
+
+export interface DosenPengampuPivot {
+    id?: number;
+    kelas_id?: number;
+    dosen_id?: number;
+    penugasan_id?: number | null;
+    peran?: string | null;
+    sks_substansi_total?: number | string | null;
+    rencana_minggu_pertemuan?: number | null;
+    realisasi_minggu_pertemuan?: number | null;
+    jenis_evaluasi_id?: number | null;
+    id_feeder?: string | null;
+    sync_status?: string | null;
+    last_synced_at?: string | null;
+    dosen?: DosenRingkas | null;
+    nama_lengkap?: string | null;
+    nama_gelar?: string | null;
+}
+
+export type DosenPengampuItem = string | DosenPengampuPivot;
+export type DosenPengampuValue =
+    | string
+    | DosenPengampuPivot
+    | DosenPengampuItem[]
+    | null
+    | undefined;
+
+export interface RuanganRingkas {
+    id?: number;
+    nama?: string | null;
+    nama_ruangan?: string | null;
+    kode_ruangan?: string | null;
+}
+
+export type RuanganValue = string | RuanganRingkas | null | undefined;
+
 export interface Kelas {
     id: number;
     kode_kelas: string;
@@ -68,9 +109,44 @@ export interface Kelas {
     mata_kuliah_id: number;
     mata_kuliah?: MataKuliah;
     kuota_krs: number;
-    hari: string;
-    jam_mulai: string;
-    jam_selesai: string;
+    hari?: string | null;
+    jam_mulai?: string | null;
+    jam_selesai?: string | null;
+    ruangan?: RuanganValue;
+    dosen_pengampu?: DosenPengampuValue;
+}
+
+export interface KrsDetailItem {
+    id: number;
+    status?: string | null;
+    sks?: number | null;
+    dosen_nama?: string | null;
+    dosen?: DosenPengampuValue;
+    nama_mata_kuliah?: string | null;
+    kode_mk?: string | null;
+    kelas?: (Partial<Kelas> & {
+        mata_kuliah?: Partial<MataKuliah> & { sks?: number | null };
+        sks?: number | null;
+    }) | null;
+    mata_kuliah?: (Partial<MataKuliah> & { sks?: number | null }) | null;
+    master_kelas?: { nama_kelas?: string | null } | null;
+}
+
+export interface AvailableKrsClassItem {
+    id: number;
+    kode_kelas?: string | null;
+    nama_kelas?: string | null;
+    mata_kuliah?: Partial<MataKuliah> | null;
+    dosen_pengampu?: DosenPengampuValue;
+    semester?: number | null;
+    sks?: number | null;
+    hari?: string | null;
+    jam_mulai?: string | null;
+    jam_selesai?: string | null;
+    ruangan?: RuanganValue;
+    terisi?: number | null;
+    kapasitas?: number | null;
+    is_bentrok?: boolean;
 }
 
 export interface Krs {

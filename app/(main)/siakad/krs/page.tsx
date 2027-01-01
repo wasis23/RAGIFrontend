@@ -46,12 +46,21 @@ import {
   KRS_SORT_BY_OPTIONS,
   SORT_DIRECTION_OPTIONS,
 } from '@/lib/constants/siakad.constant';
+import {
+  formatDosenPengampu,
+  formatJamKelas,
+  formatRuanganKelas,
+} from '@/lib/siakad/krs-format';
+import type {
+  AvailableKrsClassItem,
+  KrsDetailItem,
+} from '@/types/siakad.types';
 
 function KrsMandiriPortal() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [activeKrs, setActiveKrs] = useState<any | null>(null);
-  const [availableClasses, setAvailableClasses] = useState<any[]>([]);
+  const [availableClasses, setAvailableClasses] = useState<AvailableKrsClassItem[]>([]);
   const [plafonData, setPlafonData] = useState({
     plafon_sks: 24,
     total_sks_diambil: 0,
@@ -218,7 +227,7 @@ function KrsMandiriPortal() {
 
   const statusKrs = activeKrs?.status || 'draft';
   const isLocked = statusKrs === 'disetujui' || statusKrs === 'dikunci';
-  const krsDetails: any[] = activeKrs?.details || activeKrs?.krs_details || [];
+  const krsDetails: KrsDetailItem[] = activeKrs?.details || activeKrs?.krs_details || [];
 
   // Filter & sort classes
   const filteredClasses = useMemo(() => {
@@ -230,14 +239,14 @@ function KrsMandiriPortal() {
           c.nama_kelas?.toLowerCase().includes(q) ||
           c.kode_kelas?.toLowerCase().includes(q) ||
           c.mata_kuliah?.nama?.toLowerCase().includes(q) ||
-          c.dosen_pengampu?.toLowerCase().includes(q)
+          formatDosenPengampu(c.dosen_pengampu, '').toLowerCase().includes(q)
       );
     }
     if (filterHari !== 'ALL') {
-      result = result.filter((c) => String(c.hari).toLowerCase() === filterHari.toLowerCase());
+      result = result.filter((c) => String(c.hari || '').toLowerCase() === filterHari.toLowerCase());
     }
     if (filterSemester !== 'ALL') {
-      result = result.filter((c) => String(c.semester || c.mata_kuliah?.semester) === filterSemester);
+      result = result.filter((c) => String(c.semester || c.mata_kuliah?.semester_anjuran || '') === filterSemester);
     }
 
     // Sort default by name
@@ -268,31 +277,44 @@ function KrsMandiriPortal() {
     to: Math.min(activeClassPage * classLimit, filteredClasses.length),
   };
 
-  const krsColumns: ColumnDef<any>[] = [
+  const krsColumns: ColumnDef<KrsDetailItem>[] = [
     {
       key: 'mata_kuliah',
       label: 'MATA KULIAH / KELAS',
-      render: (row) => (
-        <div>
-          <span className="font-bold text-slate-900 block text-xs">
-            {row.kelas?.mata_kuliah?.nama || row.mata_kuliah?.nama || row.nama_mata_kuliah || row.kelas?.nama_kelas || '-'}
-          </span>
-          <span className="font-mono text-2xs text-slate-500">
-            {row.kelas?.kode_kelas || row.mata_kuliah?.kode_mk || row.kode_mk || '-'}
-            {row.master_kelas?.nama_kelas ? ` • ${row.master_kelas.nama_kelas}` : ''} • {row.kelas?.dosen_pengampu || row.dosen_nama || row.dosen || 'Dosen belum ditetapkan'}
-          </span>
-        </div>
-      ),
+      render: (row) => {
+        const dosenLabel =
+          formatDosenPengampu(row.kelas?.dosen_pengampu, '') ||
+          formatDosenPengampu(row.dosen_nama, '') ||
+          formatDosenPengampu(row.dosen, '') ||
+          '-';
+        return (
+          <div>
+            <span className="font-bold text-slate-900 block text-xs">
+              {row.kelas?.mata_kuliah?.nama || row.mata_kuliah?.nama || row.nama_mata_kuliah || row.kelas?.nama_kelas || '-'}
+            </span>
+            <span className="font-mono text-2xs text-slate-500">
+              {row.kelas?.kode_kelas || row.mata_kuliah?.kode_mk || row.kode_mk || '-'}
+              {row.master_kelas?.nama_kelas ? ` • ${row.master_kelas.nama_kelas}` : ''} • {dosenLabel}
+            </span>
+          </div>
+        );
+      },
     },
     {
       key: 'jadwal',
       label: 'JADWAL & RUANG',
-      render: (row) => (
-        <span className="text-xs text-slate-700">
-          {row.kelas?.hari ? `${String(row.kelas.hari).toUpperCase()}, ${row.kelas.jam_mulai || ''} - ${row.kelas.jam_selesai || ''}` : 'Belum dijadwalkan'}
-          {row.kelas?.ruangan ? ` (${row.kelas.ruangan})` : ''}
-        </span>
-      ),
+      render: (row) => {
+        const hari = row.kelas?.hari ? String(row.kelas.hari).toUpperCase() : '';
+        const jam = formatJamKelas(row.kelas?.jam_mulai, row.kelas?.jam_selesai, '');
+        const ruangan = formatRuanganKelas(row.kelas?.ruangan, '');
+        const jadwal = [hari, jam].filter(Boolean).join(', ');
+        return (
+          <span className="text-xs text-slate-700">
+            {jadwal || '-'}
+            {ruangan ? ` (${ruangan})` : ''}
+          </span>
+        );
+      },
     },
     {
       key: 'sks',
@@ -345,7 +367,7 @@ function KrsMandiriPortal() {
     },
   ];
 
-  const availableColumns: ColumnDef<any>[] = [
+  const availableColumns: ColumnDef<AvailableKrsClassItem>[] = [
     {
       key: 'kelas',
       label: 'KELAS & MATA KULIAH',
@@ -355,7 +377,7 @@ function KrsMandiriPortal() {
             {row.nama_kelas || row.mata_kuliah?.nama || '-'}
           </span>
           <span className="font-mono text-2xs text-slate-500">
-            {row.kode_kelas} • {row.dosen_pengampu || 'Dosen Tim'}
+            {row.kode_kelas || '-'} • {formatDosenPengampu(row.dosen_pengampu)}
           </span>
         </div>
       ),
@@ -373,7 +395,7 @@ function KrsMandiriPortal() {
         <div className="text-xs">
           <span className="font-medium capitalize">{row.hari || '-'}</span>
           <span className="text-2xs text-slate-500 block font-mono">
-            {row.jam_mulai} - {row.jam_selesai} • {row.ruangan || 'TBA'}
+            {formatJamKelas(row.jam_mulai, row.jam_selesai)} • {formatRuanganKelas(row.ruangan)}
           </span>
         </div>
       ),
