@@ -52,18 +52,28 @@ function isAuthEntryPath(pathname: string): boolean {
 }
 
 // Cegah OPEN REDIRECT (vektor phishing/abuse): hanya izinkan path relatif,
-// atau URL absolut yang host-nya masih di domain kita sendiri.
-function isSafeRedirect(target: string, host: string, baseDomain: string): boolean {
-  if (!target) return false;
-  // Path relatif (tolak protocol-relative '//evil.com').
+// atau URL absolut yang host-nya masih di domain kita sendiri / domainMap Edge Config.
+function isSafeRedirect(
+  target: string,
+  host: string,
+  baseDomain: string,
+  domainMap: Record<string, string> = {},
+): boolean {
+  if (!target || target.includes('\\')) return false;
+  // Path relatif (tolak protocol-relative '//evil.com' dan '/\\evil').
   if (target.startsWith('/') && !target.startsWith('//')) return true;
   try {
     const url = new URL(target);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+    // Tolak userinfo (https://legit@evil) untuk mencegah phishing.
+    if (url.username || url.password) return false;
     const targetHost = url.hostname.toLowerCase();
     const currentHost = host.toLowerCase().split(':')[0];
     if (targetHost === currentHost) return true;
     if (baseDomain && (targetHost === baseDomain || targetHost.endsWith(`.${baseDomain}`))) {
+      return true;
+    }
+    if (Object.hasOwn(domainMap, targetHost)) {
       return true;
     }
     return false;
@@ -167,7 +177,8 @@ export async function proxy(request: NextRequest) {
       (effectiveBaseDomain ? `${envPrefix}lms.${effectiveBaseDomain}` : '');
 
     if (targetLmsHost) {
-      const targetUrl = new URL(lmsPathname, `https://${targetLmsHost}`);
+      // Gunakan clean URL di subdomain LMS (selaras dengan getModuleUrl('lms', restLmsPath)).
+      const targetUrl = new URL(restLmsPath || '/', `https://${targetLmsHost}`);
       targetUrl.search = request.nextUrl.search;
       return NextResponse.redirect(targetUrl, 307);
     }
@@ -266,7 +277,7 @@ export async function proxy(request: NextRequest) {
   // 3. Jika sudah login dan mengakses /login, alihkan ke dashboard / redirect URL
   if (token && pathname === '/login') {
     const redirectParam = request.nextUrl.searchParams.get('redirect');
-    if (redirectParam && isSafeRedirect(redirectParam, host, ctx.baseDomain || effectiveBaseDomain)) {
+    if (redirectParam && isSafeRedirect(redirectParam, host, ctx.baseDomain || effectiveBaseDomain, config.domainMap)) {
       return NextResponse.redirect(new URL(redirectParam, request.url));
     }
     return NextResponse.redirect(new URL('/dashboard', request.url));

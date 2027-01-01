@@ -205,8 +205,11 @@ export function resolveDomainContext(hostname: string): DomainContext {
  * - Subdomain modul  -> /<module>
  * - Portal SSO        -> /dashboard
  */
-export function getDefaultLandingPath(hostname: string): string {
-  const ctx = resolveDomainContext(hostname);
+export function getDefaultLandingPath(
+  hostname: string,
+  tenantConfig: TenantConfig = getStaticTenantConfig(),
+): string {
+  const ctx = resolveDomainContextWithConfig(hostname, tenantConfig);
   return ctx.modulePath ?? ROUTES.DASHBOARD;
 }
 
@@ -238,13 +241,18 @@ export function getCurrentDomainContext(): DomainContext {
  * Dapatkan atribut cookie domain (misal: "domain=.polinus.cloud; " atau "")
  * agar cookie SSO dapat diakses oleh seluruh subdomain (*.polinus.cloud).
  */
-export function getCookieDomain(hostname?: string): string {
+export function getCookieDomain(
+  hostname?: string,
+  tenantConfig: TenantConfig = getStaticTenantConfig(),
+): string {
   if (typeof window === 'undefined' && !hostname) return '';
   const host = (hostname || (typeof window !== 'undefined' ? window.location.hostname : '')).trim().toLowerCase().split(':')[0];
-  const ctx = resolveDomainContext(host);
+  const ctx = resolveDomainContextWithConfig(host, tenantConfig);
   const parentDomain =
     ctx.baseDomain ||
-    BASE_DOMAINS.filter((domain) => host === domain || host.endsWith(`.${domain}`))
+    tenantConfig.baseDomains
+      .map((domain) => domain.trim().toLowerCase())
+      .filter((domain) => Boolean(domain) && (host === domain || host.endsWith(`.${domain}`)))
       .sort((a, b) => b.length - a.length)[0];
 
   return parentDomain ? `domain=.${parentDomain}; ` : '';

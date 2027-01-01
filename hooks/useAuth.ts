@@ -9,19 +9,21 @@ import { authService } from '@/services/auth.service';
 import { ROUTES } from '@/lib/constants';
 import { getSafeRedirectTarget } from '@/lib/redirect';
 import { getDefaultLandingPath, getCookieDomain, getAuthTokenKey } from '@/lib/domain';
+import { getStaticTenantConfig, type TenantConfig } from '@/lib/tenant-config';
+import { useOptionalTenantConfig } from '@/components/tenant-config-provider';
 import type { LoginRequest, User, Permission } from '@/types/auth.types';
 
 // Helper set cookie untuk middleware Next.js & sharing lintas subdomain (24 jam = 86400 detik)
-function setAuthCookies(token: string, userRole: string) {
-  const domainAttr = getCookieDomain();
+function setAuthCookies(token: string, userRole: string, tenantConfig: TenantConfig) {
+  const domainAttr = getCookieDomain(undefined, tenantConfig);
   const tokenKey = getAuthTokenKey();
   const roleKey = tokenKey === 'demo_sso_access_token' ? 'demo_sso_user_role' : 'sso_user_role';
   document.cookie = `${tokenKey}=${token}; ${domainAttr}path=/; max-age=86400; SameSite=Lax`;
   document.cookie = `${roleKey}=${userRole}; ${domainAttr}path=/; max-age=86400; SameSite=Lax`;
 }
 
-function clearAuthCookies() {
-  const domainAttr = getCookieDomain();
+function clearAuthCookies(tenantConfig: TenantConfig) {
+  const domainAttr = getCookieDomain(undefined, tenantConfig);
   const tokenKey = getAuthTokenKey();
   const roleKey = tokenKey === 'demo_sso_access_token' ? 'demo_sso_user_role' : 'sso_user_role';
   document.cookie = `${tokenKey}=; ${domainAttr}path=/; max-age=0; SameSite=Lax`;
@@ -54,6 +56,11 @@ export function checkIsExternalSippmOnly(userObj: unknown): boolean {
 
 export function useAuth() {
   const router = useRouter();
+  const tenantConfigFromContext = useOptionalTenantConfig();
+  const tenantConfig = useMemo(
+    () => tenantConfigFromContext ?? getStaticTenantConfig(),
+    [tenantConfigFromContext],
+  );
   const {
     user,
     access_token,
@@ -68,10 +75,10 @@ export function useAuth() {
 
   // Landing default mengikuti subdomain (multi-tenant):
   // subdomain modul -> /<module>, portal SSO -> /dashboard
-  const defaultLanding = () => {
+  const defaultLanding = useCallback(() => {
     if (typeof window === 'undefined') return ROUTES.DASHBOARD;
-    return getDefaultLandingPath(window.location.hostname);
-  };
+    return getDefaultLandingPath(window.location.hostname, tenantConfig);
+  }, [tenantConfig]);
 
   // Login dengan Backend API Laravel Sanctum
   const login = useCallback(
@@ -89,12 +96,12 @@ export function useAuth() {
           if (!refreshToken) {
             // Tanpa refresh token yang valid, sesi tidak bisa diperpanjang
             // secara aman — jangan login setengah jalan.
-            clearAuthCookies();
+            clearAuthCookies(tenantConfig);
             clearAuth();
             toast.error('Sesi tidak lengkap dari server. Silakan login ulang.');
             return;
           }
-          setAuthCookies(tokenStr, userObj.roles?.[0]?.role?.slug || userObj.roles?.[0]?.slug || 'user');
+          setAuthCookies(tokenStr, userObj.roles?.[0]?.role?.slug || userObj.roles?.[0]?.slug || 'user', tenantConfig);
           setAuth(userObj, tokenStr, refreshToken);
           toast.success(res?.message || `Selamat datang, ${userObj.username || 'Pengguna'}!`);
 
@@ -111,7 +118,7 @@ export function useAuth() {
 
           // F-001: hanya navigasi ke target allowlist; input mentah tidak
           // pernah dipakai langsung (cegah open redirect pasca-login).
-          const safeRedirect = getSafeRedirectTarget(redirectPath);
+          const safeRedirect = getSafeRedirectTarget(redirectPath, undefined, tenantConfig);
           if (safeRedirect) {
             if (/^https?:\/\//i.test(safeRedirect)) {
               window.location.href = safeRedirect;
@@ -143,7 +150,7 @@ export function useAuth() {
         setLoading(false);
       }
     },
-    [setAuth, setLoading, router, clearAuth]
+    [setAuth, setLoading, router, clearAuth, tenantConfig, defaultLanding]
   );
 
   const registerAndLogin = useCallback(
@@ -159,15 +166,15 @@ export function useAuth() {
         if (tokenStr && userObj) {
           const refreshToken = res?.refresh_token || res?.data?.refresh_token;
           if (!refreshToken) {
-            clearAuthCookies();
+            clearAuthCookies(tenantConfig);
             clearAuth();
             toast.error('Sesi tidak lengkap dari server. Silakan login ulang.');
             return;
           }
-          setAuthCookies(tokenStr, userObj.roles?.[0]?.role?.slug || userObj.roles?.[0]?.slug || 'user');
+          setAuthCookies(tokenStr, userObj.roles?.[0]?.role?.slug || userObj.roles?.[0]?.slug || 'user', tenantConfig);
           setAuth(userObj, tokenStr, refreshToken);
           // F-001: hanya navigasi ke target allowlist.
-          const safeRedirect = getSafeRedirectTarget(redirectPath);
+          const safeRedirect = getSafeRedirectTarget(redirectPath, undefined, tenantConfig);
           if (safeRedirect) {
             if (/^https?:\/\//i.test(safeRedirect)) {
               window.location.href = safeRedirect;
@@ -200,7 +207,7 @@ export function useAuth() {
         setLoading(false);
       }
     },
-    [setAuth, setLoading, router, clearAuth]
+    [setAuth, setLoading, router, clearAuth, tenantConfig, defaultLanding]
   );
 
   const logout = useCallback(async () => {
@@ -209,12 +216,12 @@ export function useAuth() {
     } catch {
       // Ignore
     } finally {
-      clearAuthCookies();
+      clearAuthCookies(tenantConfig);
       clearAuth();
       toast.success('Anda telah keluar.');
       router.push(ROUTES.LOGIN);
     }
-  }, [clearAuth, router]);
+  }, [clearAuth, router, tenantConfig]);
 
   // Cek apakah user memiliki role tertentu
   const hasRole = useCallback(

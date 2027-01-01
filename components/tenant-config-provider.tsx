@@ -20,3 +20,7 @@ export function useTenantConfig(): TenantConfig {
   if (!config) throw new Error('TenantConfigProvider belum dipasang.');
   return config;
 }
+
+export function useOptionalTenantConfig(): TenantConfig | undefined {
+  return useContext(TenantConfigContext) ?? undefined;
+}

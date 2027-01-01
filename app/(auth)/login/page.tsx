@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/hooks/useAuth';
+import { useTenantConfig } from '@/components/tenant-config-provider';
 import { getSafeRedirectTarget } from '@/lib/redirect';
 import { TurnstileWidget, type TurnstileHandle } from '@/components/ui/TurnstileWidget';
 
@@ -31,6 +32,7 @@ export default function LoginPage() {
   const captchaRef = useRef<TurnstileHandle>(null);
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const { login, is_loading } = useAuth();
+  const tenantConfig = useTenantConfig();
 
   useEffect(() => {
     setMounted(true);
@@ -53,7 +55,7 @@ export default function LoginPage() {
 
     const params = new URLSearchParams(window.location.search);
     // F-001: sanitasi sejak di page; useAuth memvalidasi ulang sebelum navigasi.
-    const redirect = getSafeRedirectTarget(params.get('redirect'));
+    const redirect = getSafeRedirectTarget(params.get('redirect'), undefined, tenantConfig);
 
     try {
       await login({

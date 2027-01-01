@@ -4,13 +4,18 @@ import { DemoBanner } from '@/components/layout/DemoBanner';
 import { AuthVisualPanel } from '@/components/auth/AuthVisualPanel';
 import { SystemLogo } from '@/components/layout/SystemLogo';
 import { SystemBrandName } from '@/components/layout/SystemBranding';
+import { TenantConfigProvider } from '@/components/tenant-config-provider';
+import { getTenantConfig } from '@/lib/tenant-config.server';
 
 export const metadata: Metadata = {
   title: 'Autentikasi - SSO Campus',
 };
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
+  const tenantConfig = await getTenantConfig();
+
   return (
+    <TenantConfigProvider config={tenantConfig}>
     <div className="flex flex-col min-h-screen">
       <DemoBanner />
       <div className="flex flex-1 min-h-screen bg-white">
@@ -41,5 +46,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <AuthVisualPanel />
     </div>
     </div>
+    </TenantConfigProvider>
   );
 }

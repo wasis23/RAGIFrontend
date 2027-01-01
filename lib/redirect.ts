@@ -1,4 +1,4 @@
-import { getStaticTenantConfig } from './tenant-config';
+import { getStaticTenantConfig, type TenantConfig } from './tenant-config';
 
 const MAX_REDIRECT_LENGTH = 2048;
 
@@ -18,6 +18,7 @@ const MAX_REDIRECT_LENGTH = 2048;
 export function getSafeRedirectTarget(
   raw: string | null | undefined,
   currentHostname?: string,
+  tenantConfig: TenantConfig = getStaticTenantConfig(),
 ): string | null {
   if (!raw) return null;
   const target = raw.trim();
@@ -76,12 +77,17 @@ export function getSafeRedirectTarget(
   }
 
   // 3. Subdomain dari base domain terdaftar (multi-tenant).
-  const baseDomains = getStaticTenantConfig().baseDomains.map((d) => d.toLowerCase());
+  const baseDomains = tenantConfig.baseDomains.map((d) => d.trim().toLowerCase());
   for (const base of baseDomains) {
     if (!base) continue;
     if (host === base || host.endsWith(`.${base}`)) {
       return url.toString();
     }
+  }
+
+  // 4. Custom domain / subdomain yang dipetakan eksplisit di Edge Config `domainMap`.
+  if (Object.hasOwn(tenantConfig.domainMap, host)) {
+    return url.toString();
   }
 
   return null;
@@ -94,6 +100,7 @@ export function resolvePostLoginRedirect(
   raw: string | null | undefined,
   fallback: string,
   currentHostname?: string,
+  tenantConfig: TenantConfig = getStaticTenantConfig(),
 ): string {
-  return getSafeRedirectTarget(raw, currentHostname) ?? fallback;
+  return getSafeRedirectTarget(raw, currentHostname, tenantConfig) ?? fallback;
 }
